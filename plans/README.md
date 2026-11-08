@@ -67,7 +67,10 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 | Status | Order | Plan | Outcome / milestone |
 | --- | ---: | --- | --- |
 | [ ] TODO | 053 | [Skip Oversized Files Instead Of Failing The Review](./053-skip-oversized-files-instead-of-failing-the-review.md) | Hardening hotfix |
-| [ ] TODO | 048 | [Explain Effective Configuration Sources](./048-explain-effective-configuration-sources.md) | Real repository UX |
+| [ ] TODO | 048 | [Explain Effective Configuration Sources](./048-explain-effective-configuration-sources.md) | Real review engines |
+| [ ] TODO | 054 | [Add A Local OpenAI-compatible Engine](./054-add-a-local-openai-compatible-engine.md) | Real review engines |
+| [ ] TODO | 056 | [Measure Review Quality With A Labeled Eval Set](./056-measure-review-quality-with-a-labeled-eval-set.md) | Real review engines |
+| [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | Real review engines |
 | [ ] TODO | 019 | [Review An Exact Committed Range](./019-review-an-exact-committed-range.md) | Real repository UX |
 | [ ] TODO | 020 | [Review A Branch Using Merge-base Semantics](./020-review-a-branch-using-merge-base-semantics.md) | Real repository UX |
 | [ ] TODO | 021 | [Compose Committed And Uncommitted Scopes](./021-compose-committed-and-uncommitted-scopes.md) | Real repository UX |
@@ -86,18 +89,13 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 | [ ] TODO | 035 | [Add A Sandboxed Codex CLI Engine](./035-add-a-sandboxed-codex-cli-engine.md) | Durable automation beta |
 | [ ] TODO | 036 | [Retry Only Safe Provider Failures](./036-retry-only-safe-provider-failures.md) | Durable automation beta |
 | [ ] TODO | 037 | [Persist Provider Run Metadata](./037-persist-provider-run-metadata.md) | Durable automation beta |
-| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | Supported macOS v1 |
-| [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | Supported macOS v1 |
-| [ ] TODO | 040 | [Package One Release Artifact Deterministically](./040-package-one-release-artifact-deterministically.md) | Supported macOS v1 |
-| [ ] TODO | 041 | [Sign And Notarize The macOS Executable](./041-sign-and-notarize-the-macos-executable.md) | Supported macOS v1 |
-| [ ] TODO | 042 | [Automate A Draft Signed Release](./042-automate-a-draft-signed-release.md) | Supported macOS v1 |
-| [ ] TODO | 043 | [Install The Signed Artifact With Homebrew](./043-install-the-signed-artifact-with-homebrew.md) | Supported macOS v1 |
-| [ ] TODO | 044 | [Install The Signed Artifact From One npm Platform Package](./044-install-the-signed-artifact-from-one-npm-platform-package.md) | Supported macOS v1 |
-| [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | Supported macOS v1 |
-| [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | Supported macOS v1 |
-| [ ] TODO | 047 | [Pass The Read-only macOS v1 Readiness Gate](./047-pass-the-read-only-macos-v1-readiness-gate.md) | Supported macOS v1 |
+| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | Usable v1 |
+| [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | Usable v1 |
+| [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | Usable v1 |
+| [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | Usable v1 |
 
-依本表列序執行，不以 plan 編號大小判定先後。狀態由 `TODO` → `IN PROGRESS`，完成驗收後
+依本表列序執行，不以 plan 編號大小判定先後。發布與打包（release artifact、簽章/notarize、
+Homebrew、npm、v1 readiness gate）暫時移出主線，等 Usable v1 完成後再重新規劃。狀態由 `TODO` → `IN PROGRESS`，完成驗收後
 刪除檔案與索引列，不保留 `DONE` 狀態。目前下一個 plan 為本表第一列。
 
 ## Milestones
@@ -105,9 +103,10 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 | Milestone | Plans | Exit state |
 | --- | --- | --- |
 | Hardening hotfix | 053 | 單檔過大不再讓整個 review 失敗 |
-| Real repository UX | 048、019–023、025、024 | effective config provenance、一次定義完整的 scope contract、commit/branch scopes、filters、skip policy |
+| Real review engines | 048、054、056、055 | effective config provenance、local-only 預設下有可用的真實 engine、可量測 finding 品質、有非 OpenAI 的第二意見 |
+| Real repository UX | 019–023、025、024 | 一次定義完整的 scope contract、commit/branch scopes、filters、skip policy |
 | Durable automation beta | 032、027–031、033–037 | exit-code contract、sessions、queries、NDJSON、doctor、Codex CLI、provider reliability |
-| Supported macOS v1 | 038–047 | report polish、CI、signed artifact、Homebrew/npm、docs、readiness gate |
+| Usable v1 | 038、039、045、046 | report polish、repository CI、privacy/security 與 onboarding docs |
 
 ## Plan completion checklist
 

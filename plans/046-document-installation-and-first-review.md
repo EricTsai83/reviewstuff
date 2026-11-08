@@ -4,12 +4,11 @@
 
 **Depends on:** 045。 **Learning:** executable onboarding documentation。
 
-**Working state:** 新使用者可從 README選 Homebrew/npm/local安裝、設定 OpenAI或Codex CLI、preview request、完成 first review與
+**Working state:** 新使用者可從 README 以 source 或 local build 安裝、設定 local OpenAI-compatible、OpenAI、Anthropic 或 Codex CLI、preview request、完成 first review與
 agent-mode example。
 
 **In:** quickstart、provider setup、configuration reference、`config show` effective value/source 說明、
-install/update guidance、troubleshooting（含 Gatekeeper 首次執行行為——standalone binary 通常無法
-staple ticket，首次驗證需連線，離線時的預期行為要照 041 實測結果記載）、NDJSON recipe、
+local build/update guidance、troubleshooting、NDJSON recipe、
 docs smoke harness。
 **Out:** marketing site、unsupported platform instructions、非 v1 commands。
 
@@ -18,5 +17,4 @@ docs smoke harness。
 
 **Accept:** docs 不提不存在 flags；Codex CLI 設定段落明說需要 `privacy: cloud-allowed`；session 查詢範例使用
 `reviewstuff session findings`/`session prompt`；config reference 說明 precedence、source labels 與 secret-safe
-diagnostics，不宣稱支援 global/inherited config；agent example只解析 NDJSON；Homebrew/npm指向相同 signed
-version；fresh-user fixture可照 quickstart完成 fake/no-change smoke。
+diagnostics，不宣稱支援 global/inherited config；agent example只解析 NDJSON；不提 Homebrew/npm 或簽章版本（發布另行規劃）；fresh-user fixture可照 quickstart完成 fake/no-change smoke。

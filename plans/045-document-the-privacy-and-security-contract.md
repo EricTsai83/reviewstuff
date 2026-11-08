@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 044。 **Learning:** docs as executable product contract。
+**Depends on:** 039。 **Learning:** docs as executable product contract。
 
 **Working state:** 使用者可準確理解 local/cloud data flow、request preview、redaction限制、local session內容與 vulnerability
 reporting流程。
@@ -14,7 +14,7 @@ reporting流程。
 session inspection examples；定義 security report channel與 supported versions。
 
 **Accept:** 清楚說 secret detection 非保證；明載 Codex CLI engine 的 transport 是 `cloud`、資料會送到 OpenAI，
-`local-only` 下不可用；只有 fake engine 是真正的 local transport；privacy內容與 normalized request/session storage
+`local-only` 下不可用；只有 fake 與 054 的 loopback OpenAI-compatible engine 是 local transport，非 loopback endpoint 一律是 cloud；privacy內容與 normalized request/session storage
 一致；沒有非 v1 feature承諾；明載 session retention 為 known limitation（`.reviewstuff/sessions/` 會
 累積至手動刪除，含 redacted diff，需保持被 git ignore）；明載 v1 不保存 failed-run session，provider
 失敗的 attempt metadata 只存在於 terminal output。
