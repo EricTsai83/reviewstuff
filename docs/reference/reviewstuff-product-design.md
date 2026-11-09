@@ -1,6 +1,6 @@
 # reviewstuff 產品設計藍圖
 
-- **日期：** 2026-11-08
+- **日期：** 2026-11-08（2026-11-10 補充：§4.5 與 statechart／形式驗證的分工、§5.10 借鏡 pstack）
 - **狀態：** 草案，待確認方向後取代 `reviewstuff-product-positioning.md` 並重新規劃 `plans/`
 - **讀者：** 決定產品方向與後續 plan 的人
 
@@ -33,7 +33,8 @@
 | 實務文章 | [How the Claude Code team does code review（Addy Osmani）](https://x.com/addyosmani/status/2114604912520921136) | 六層防線、收斂、評測、人類角色 |
 | 實務觀點 | [poteto：formal methods 與 statechart](https://x.com/poteto/status/2118416074601545968)、[statechart companion skill](https://x.com/poteto/status/2113398433977659654)、[「不需要 software factory」](https://x.com/poteto/status/2118613050462728659) | 分層驗證、在意圖層級 review、確定性優先 |
 | 產品文件 | [Claude Code Review](https://code.claude.com/docs/en/code-review)、[Customize（REVIEW.md）](https://code.claude.com/docs/en/code-review-customize)、[Pull requests（severity、re-review）](https://code.claude.com/docs/en/code-review-pull-requests)、[本機 /code-review](https://code.claude.com/docs/en/code-review-local) | 託管服務與本機指令的完整行為 |
-| 原始碼 | Codex（`codex-rs` review task 與 rubric）、Claude Code `code-review` / `pr-review-toolkit` plugin、[Alibaba OCR](https://github.com/alibaba/open-code-review)、[Qodo PR-Agent](https://github.com/qodo-ai/pr-agent)、[Shippie](https://github.com/mattzcarey/shippie)、[pstack](https://github.com/backnotprop/pstack)、[T3 Code](https://github.com/pingdotgg/t3code)（`.macroscope/`、`.coderabbit.config.ts`、`evals/`、review comment UX） | 架構、context 策略、finding schema、驗證、預算、評測 |
+| 原始碼 | Codex（`codex-rs` review task 與 rubric）、Claude Code `code-review` / `pr-review-toolkit` plugin、[Alibaba OCR](https://github.com/alibaba/open-code-review)、[Qodo PR-Agent](https://github.com/qodo-ai/pr-agent)、[Shippie](https://github.com/mattzcarey/shippie)、[pstack](https://github.com/cursor/plugins/tree/main/pstack)（獨立使用的同步 mirror：[backnotprop/pstack](https://github.com/backnotprop/pstack)）、[T3 Code](https://github.com/pingdotgg/t3code)（`.macroscope/`、`.coderabbit.config.ts`、`evals/`、review comment UX） | 架構、context 策略、finding schema、驗證、預算、評測 |
+| 工作流程 | pstack guide（`docs/guide/01`–`10`）與 skill：`interrogate`、`blast-radius`、`statechart`、`create-formal-verification-skill`、`maintain-formal-verification-skill`、`correct` | 證據要求、丟棄理由、驗證與程式碼的同步、深層驗證的使用時機 |
 
 不採用任何第三方 benchmark 數字作為依據；品質判斷一律等自己的 eval（§7）。
 
@@ -167,8 +168,38 @@
 - PR 介面、inline comment 的 GitHub App、託管服務
 - merge 決策、人類核准流程、merge queue
 - 自動修 code（交給呼叫它的 agent）
-- 形式驗證、statechart 產生（交給 pstack 這類 skill）
+- 形式驗證、statechart 產生（交給 pstack 這類 skill；reviewstuff 只負責提醒何時該用，見 §4.5）
+- review 沒有程式碼的抽象計畫或設計文件（pstack：對抽象計畫做對抗式 review 只會想像出不會發生的風險，先用 prototype 回答問題）
 - 成本報表
+
+### 4.5 與 statechart、形式驗證的分工
+
+三者回答不同的問題，互補而不合併：
+
+| | reviewstuff | `/statechart` | 形式驗證 skill（`create-formal-verification-skill` 產生） |
+|---|---|---|---|
+| 回答的問題 | 這次變更有沒有引入問題？ | 這個流程的行為符合意圖嗎？ | 某個關鍵性質在所有事件順序下都成立嗎？ |
+| 觸發方式 | 每次變更自動跑（agent 迴圈、pre-push、CI） | 人或 agent 針對一個流程主動呼叫 | 建立一次；之後改到被驗證的程式碼就重跑 |
+| 成本 | 秒到分鐘，不需人介入 | 分鐘級；規則與狀態命名需要人確認 | 建立時高；重跑低（一個指令） |
+| 產出 | findings、verdict、counts | 狀態圖＋每條違規規則的最短路徑 | 可重跑的 check、涵蓋紀錄、同步 commit |
+| 執行環境 | 本機或 CI，無額外依賴 | 需要 TLC（Java），pstack 透過 mise 自動準備 | 依工具而定（TLA+、SMT、proof assistant、生成輸入測試） |
+
+**`/statechart` 的使用時機。** 程式裡有隱含的狀態機時才用：產品流程（結帳、onboarding、離線同步、遊戲關卡）、
+job 或訂單生命週期、協定、重試／lease／lock。具體時間點：
+
+1. **寫 code 前的設計階段**：和 PM、設計師把「使用者看到什麼」的規則寫成 invariant，先對齊意圖。
+2. **AI 完成一個流程的大改動後**：不逐行讀幾千行，而是看狀態圖判斷行為是否符合意圖，縮小 review 面（poteto 的主要用法）。
+3. **出現「卡住、不可能的狀態、重複執行、順序錯亂」類 bug 時**：用反例的最短路徑定位，再在真實程式碼上逐步重現。
+4. **向不讀程式碼的人解釋行為時**：狀態圖與檢查過的模型出自同一份 spec，不會互相脫節。
+
+不適合：純資料轉換、CRUD、樣式、小修；無法抽象成小而有限狀態的系統；每次 diff 都要跑的自動迴圈。
+
+**形式驗證 skill 的使用時機。** 程式碼有一個「壞了會傷害使用者、測試又很少走到」的承諾，例如「一個 job 不會同時跑兩次」。
+建立一次，之後每次改到涵蓋的程式碼就重跑；合併或重構跳過它時，用 `maintain-formal-verification-skill` 把驗證拉回同步。
+
+**reviewstuff 的接點：** 不產生 spec、不跑 TLC，只在 report 的 `escalations` 中提醒（§5.4、§5.10）：
+改到已宣告的驗證區域時提醒重跑對應 check；改到狀態機類邏輯時建議用 `/statechart` 或形式驗證；
+Important finding 只有 `cited` 證據時建議做對抗式驗證。提醒預設不觸發 gate，規則可改為 blocking。
 
 ---
 
@@ -188,8 +219,8 @@ Scope ─▶ Select ─▶ Plan ─▶ Context ─▶ Find ─▶ Verify ─▶ 
 | **Plan** | 以**整個檔案**為單位分組；依風險排序（路徑規則＋變更類型）；決定每組深度 | 確定性為主，可選 LLM 分組 | OCR、Addy 風險分級 |
 | **Context** | 函式範圍（`-W`）、小檔整份、變更 symbol 的定義與呼叫端、對應測試、**意圖**（commit message、`--intent`）、適用的規則 | 確定性（quick/standard）；有上限的 agent（deep） | Addy、PR-Agent、OCR、pstack |
 | **Find** | 每組一個 request，**平行執行** | LLM | OCR、Claude |
-| **Verify** | 每組一次獨立驗證；可指定不同模型家族 | LLM | Claude Code Review、OCR、pstack |
-| **Rank** | 去重、分成 Important / Nit / Pre-existing、套用 nit 上限、依規則調整嚴重度 | 確定性＋規則 | Claude Code Review |
+| **Verify** | 每組一次獨立驗證；可指定不同模型家族。保留條件：問題成立**而且**破壞陳述的意圖或違反規則；同根因的合併；被丟掉的候選記錄理由 | LLM | Claude Code Review、OCR、pstack `interrogate` |
+| **Rank** | 去重、分成 Important / Nit / Pre-existing、套用 nit 上限、依規則調整嚴重度；Important 至少要有 `cited` 證據，否則降級；產生 `escalations` | 確定性＋規則 | Claude Code Review、pstack |
 | **Converge** | 對照上一輪：新增 / 仍未解 / 已修 / 已駁回；計算輪數 | 確定性 | Addy、Claude re-review |
 | **Output** | JSON report、人類可讀報告、exit code、給 agent 的格式 | 確定性 | Claude check run、T3 ReviewCommentContext |
 
@@ -217,6 +248,21 @@ Scope ─▶ Select ─▶ Plan ─▶ Context ─▶ Find ─▶ Verify ─▶ 
   `HEAD`。這樣 PR 永遠不能放寬自己的審查規則，本機與 CI 的語意也一致。
 - **規則能做的事：** 重新定義 Important、nit 上限、不要報的路徑與類別、必查項目、證據要求、強制提高檔位、
   標記為 blocking。
+- **驗證區域宣告：** `.reviewstuff.yaml` 的 `verification` 區塊列出哪些路徑有外部驗證守著。它是 metadata，不是 review
+  規則，同樣從舊側讀。
+
+  ```yaml
+  verification:
+    - name: job-lease-never-runs-twice
+      paths: ["src/jobs/lease/**", "src/jobs/retry.ts"]
+      check: "/verify-job-lease"        # skill 名稱或指令，原樣顯示給呼叫者
+      syncedAt: 3f2c1ab                 # 最後確認驗證描述與程式碼一致的 commit
+  ```
+
+  diff 碰到 `paths` 就產生 `rerun-verification` escalation；若 `syncedAt` 之後到舊側之間這些路徑已經變過
+  （`git diff --quiet <syncedAt> <old> -- <paths>`），另外標示驗證已過期。全程確定性，不呼叫模型。
+  做法來自 pstack 形式驗證 skill 的「涵蓋紀錄＋同步 commit」；reviewstuff 不解析 pstack 產生的 skill 內容，
+  只讀這份宣告。
 
 ### 5.4 Finding schema v2
 
@@ -249,6 +295,19 @@ interface ReviewReportV8 {
   counts: { important: number; nit: number; preExisting: number }
   round: number            // 這是第幾輪
   findings: ReviewFindingV2[]
+  dropped: Array<{         // Verify 丟掉的候選；人類報告預設只顯示數量，--verbose 與 JSON 顯示全部
+    title: string
+    file: string
+    reason: "not-reproducible" | "does-not-break-intent" | "duplicate" | "out-of-scope" | "rule-excluded"
+    detail: string
+  }>
+  escalations: Array<{     // 建議交給更深的驗證；預設不觸發 gate
+    kind: "rerun-verification" | "model-check" | "adversarial-check"
+    paths: string[]
+    reason: string
+    suggested: string      // 例如 "/verify-job-lease"、"/statechart"、"/interrogate"
+    stale?: boolean        // rerun-verification 時，驗證是否已落後程式碼
+  }>
   coverage: ...            // 沿用現有 coverage，每個排除都有理由
 }
 ```
@@ -259,6 +318,8 @@ interface ReviewReportV8 {
 - `fingerprint` 讓下一輪辨識同一個問題，實現「不重複回報」（Addy）。
 - `verdict` 與 `counts` 讓 CI 直接決定 gate，不必解析 findings（Claude check run 的嚴重度計數）。
 - `intent` 讓人類一眼確認 reviewer 有沒有理解對（pstack、poteto）。
+- `dropped` 讓「被過濾掉什麼、為什麼」可稽核，使用者能推翻判斷，也能拿來調 eval（pstack `interrogate` 的 Dropped 段落）。
+- `escalations` 把「這裡需要更深的驗證」與「這裡有 bug」分開，避免用 finding 表達不確定（§4.5）。
 
 ### 5.5 收斂（agent 迴圈）
 
@@ -296,6 +357,8 @@ interface ReviewReportV8 {
 - **指標：** recall、guard 的 false-positive rate、收斂所需輪數、總耗時。
 - **比較：** 與 baseline 比較，摘要記錄 prompt、規則與模型的 hash。
 - reviewstuff 本身的開發也用同一套 harness，任何 prompt、模型、規則變更都要重新評分。
+- **重複類別回饋（之後）：** 同一個 `bugClass` 在不同 review 中出現兩次以上，report 提示把它變成 lint、型別或規則，
+  並用 `eval add --from-fix` 證明新檢查能抓到過去那次錯誤（pstack `correct`：出現兩次才算一類，新檢查要在真實的舊錯誤上失敗）。
 
 ### 5.9 整合介面
 
@@ -306,6 +369,31 @@ interface ReviewReportV8 {
 | Claude Code / Codex skill 範本 | 讓 agent 在迴圈中正確呼叫並處理收斂訊號 |
 | GitHub Actions / GitLab CI 範例 | 第 2 層的 PR review |
 | MCP server | 之後再評估 |
+
+CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）：少數幾個能組合、各自做實事的指令；
+有副作用的動作提供 `--dry-run`；錯誤訊息說明下一步該做什麼；完整的 `--help`；機器可讀的 JSON 輸出。
+
+### 5.10 借鏡 pstack 一覽
+
+| pstack 的做法 | 出處 | 放進 reviewstuff 的位置 |
+|---|---|---|
+| 先用一段話寫出意圖，finding 要破壞意圖才算 | `interrogate`、`in-your-own-words` | `intent` 欄位、Verify 保留條件（§5.1、§5.4） |
+| 沒被證明的 finding 丟掉，並列出丟掉的數量與理由 | `interrogate` Dropped | `dropped` 欄位（§5.4） |
+| 證據階梯：說法 → `file:line` → 走過路徑 → 實際執行 → 在 app 重現 | `blast-radius`、`prove-it-works` | `evidence.level`；Important 至少 `cited`（§5.1、§5.4） |
+| 判斷的 agent 不是寫的 agent；評審用不同模型家族 | `arena`、Shipping playbook | Verify 可指定不同模型家族（§5.1） |
+| 驗證要記錄涵蓋範圍與同步 commit，程式碼變了就知道驗證過期 | `create-` / `maintain-formal-verification-skill` | `verification` 宣告與 `rerun-verification` escalation（§5.3） |
+| 狀態機類邏輯用 statechart／model checking，在意圖層級 review | `statechart`、poteto | `model-check` escalation 與使用時機（§4.5） |
+| 同類錯誤出現兩次就變成自動檢查，並證明它抓得到舊錯誤 | `correct` | 重複類別回饋（§5.8） |
+| 無法驗證時說 inconclusive，不給沒有證據的自信結論 | guide 06 | `verdict: "incomplete"`（§5.6） |
+| 不 review 沒有程式碼的抽象計畫 | guide 04、10 | 非目標（§4.4） |
+| agent 好用的 CLI 特質 | guide 06 | §5.9 |
+
+**不借鏡的部分：**
+
+- 每個 finding 都要實際執行才保留：太慢，也需要可執行環境。reviewstuff 只在 `deep` 的未來選項考慮（§8 第 2 點），
+  其餘情況用 `escalations` 把需要執行的驗證交出去。
+- 依賴 pstack 的指令、路徑或檔案格式：pstack 自己說明這些在版本之間會變。reviewstuff 只建議 skill 名稱，
+  並讀自己的 `verification` 宣告。
 
 ---
 
@@ -345,11 +433,11 @@ interface ReviewReportV8 {
 |---|---|---|
 | **M0 Eval 地基** | eval harness、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時 |
 | **M1 Review 核心 v2** | finding schema v2、rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖 | eval 數字相對 M0 baseline 有改善 |
-| **M2 驗證與分級** | Verify 階段、Important/Nit/Pre-existing、去重、nit 上限、`quick/standard` 檔位 | guard FP 下降，recall 不退步 |
+| **M2 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick/standard` 檔位 | guard FP 下降，recall 不退步 |
 | **M3 模型中立** | 本地 OpenAI-compatible、Anthropic；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review |
 | **M4 Scope 與排除** | `--base`、`--from`、集中化 skip policy、`.reviewstuffignore` | 可 review 分支與指定範圍 |
 | **M5 收斂** | 跨輪狀態、fingerprint、只看新 diff、輪數上限、dismiss | agent 迴圈 eval 中收斂輪數有上限 |
-| **M6 整合** | exit-code 政策、agent skill 範本、CI 範例、文件 | 一個 agent 與一條 CI pipeline 能直接使用 |
+| **M6 整合** | exit-code 政策、agent skill 範本、CI 範例、文件、`verification` 宣告與 `escalations` | 一個 agent 與一條 CI pipeline 能直接使用；改到驗證區域時會收到重跑提醒 |
 | **M7 Deep** | 有上限的 agent context、讀檔紀錄、依路徑自動升級 | 高風險路徑的 recall 在 eval 上優於 `standard` |
 
 順序理由：沒有 M0 就無法判斷 M1 以後的任何改動是否有效；M5 依賴 M1 的 fingerprint 與 snippet。
@@ -382,3 +470,7 @@ interface ReviewReportV8 {
    protected branch 判斷；reviewstuff 一律從舊側讀。
 4. **Pre-existing 要不要報？** 建議報但不觸發 gate，並可用規則關閉。
 5. **舊的定位文件** `reviewstuff-product-positioning.md` 確認方向後刪除，內容已併入本文件 §4。
+6. **`model-check` escalation 怎麼判斷？** 建議由 Find 階段的模型對每組標記「含狀態機類邏輯」，Rank 階段再依
+   規則決定是否輸出；不做純路徑或關鍵字的啟發式，避免雜訊。是否輸出可用規則關閉。
+7. **要不要自動讀 pstack 產生的驗證 skill？** 建議不要。它的涵蓋紀錄是給 agent 讀的文字，格式不保證穩定；
+   改為在 agent skill 範本中請 agent 建立驗證時順手寫入 `.reviewstuff.yaml` 的 `verification` 宣告。
