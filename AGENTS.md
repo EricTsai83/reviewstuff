@@ -22,6 +22,9 @@ When uncertain, prefer: Tailwind, TypeScript, Bun, Convex, Clerk, Vercel.
 - If asked to do too much work at once, stop and state that clearly.
 - If computer use is helpful for completing or verifying work, shell out to gpt-5.5 with Codex for it.
 
+## Communication
+- Codes and labels (e.g. `S1`, `M7`, `L2`, `BP13`, `§4.6`) are fine, but never use a bare code. Whenever a code appears, in replies or in documents, say what it stands for right next to it, e.g. "the Deep milestone (M7)" or "§4.6 (helping developers keep understanding the product)", so the reader never has to look it up.
+
 ## Source Code Reference
 
 Source code for dependencies and external open-source references may already be cached at `~/.opensrc/`.
