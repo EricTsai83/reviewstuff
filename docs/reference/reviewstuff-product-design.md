@@ -1,6 +1,6 @@
 # reviewstuff 產品設計藍圖
 
-- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.5 內建狀態機行為檢查、§4.6 幫開發者維持對產品的理解、§5.10 借鏡 pstack）
+- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.5 內建狀態機行為檢查、§4.6 幫開發者維持對產品的理解、§5.10 借鏡 pstack；2026-11-18 修訂：§2.7 更正 T3 eval 的描述，§5.8 eval 先作為內部工具）
 - **狀態：** 草案，待確認方向後取代 `reviewstuff-product-positioning.md` 並重新規劃 `plans/`
 - **讀者：** 決定產品方向與後續 plan 的人
 - **上游：** [《使用情境設計》](reviewstuff-usage-scenarios.md)。指令、檔位與輸出都從情境推導；兩份衝突時以情境文件為準。
@@ -113,8 +113,10 @@
   PR 上跑、記錄人類對每則評論的處理（修了 / 拒絕 / 確認是刻意的 / 無所謂）、追蹤收斂所需輪數。
   （Addy、T3 `evals/`）
 - **eval 有 bad 與 guard 兩種 case，以位置命中評分、多次取樣、與 baseline 比較。**
-  T3 的做法：命中目標行範圍（容許 ±2 行）就算抓到；guard case 必須零 finding；每個 case 跑 2 次、
-  不一致補第 3 次；與同模型的 baseline 比較；摘要記錄 prompt hash。（T3 `evals/`、Addy）
+  T3 Code 本身用 CodeRabbit 與 Macroscope 做 review，沒有自己的 review 工具；它的 `evals/` 裡跟 review 有關的只有
+  `test-signal`，評測一個自訂的 Macroscope 檢查（`.macroscope/check-run-agents/test-signal.md`）。做法：評論落在目標測試內
+  就算抓到；guard case 必須什麼都不說；每個 case 跑 2 次、不一致補第 3 次；與同模型的 baseline 比較；摘要記錄 prompt hash。
+  （T3 `evals/`、Addy）
 
 ---
 
@@ -130,7 +132,7 @@
 **觀察：**
 
 - 「跨輪收斂」只有託管服務做得好，本機工具都沒有。
-- 「內建 eval」沒有任何工具提供給使用者；Claude Code 團隊與 T3 都是自己另外寫。
+- 「內建 eval」沒有任何工具提供給使用者；Claude Code 團隊自己另外寫，T3 也為自訂的 Macroscope review 檢查另外寫了 eval。
 - 「本機＋模型中立＋有驗證」只有 OCR 接近，但它沒有跨輪狀態、沒有 eval、預設排除測試檔。
 
 ---
@@ -431,15 +433,21 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
   記錄讀過的每個檔案（從「送出前預覽」改為「送出後可稽核」）。所有讀取都經過相同的 redaction 與 ignore 規則。
 - 秘密路徑（`.env`、金鑰檔）永遠不送出，規則也不能覆寫（OCR）。
 
-### 5.8 Eval（產品功能，不只是內部工具）
+### 5.8 Eval（先作為內部工具，證明有用再開放給使用者）
 
+- **分兩階段。** 先做 reviewstuff 開發用的內部 harness（Eval 地基（M0）），設計成之後可以直接開放；使用者指令
+  `reviewstuff eval` 等 dogfood 時真的會在自己的 repo 上用 `eval add --from-fix` 再出貨（情境文件 §5「先用 prototype 驗證的情境」）。
+- **為什麼要開放給使用者。** 託管服務由供應商調整 reviewer，不需要給使用者 eval；reviewstuff 讓使用者自己選模型、寫
+  REVIEW.md 規則，調整的人是使用者，需要量的也是使用者。T3 為自訂 review 檢查另外寫 eval 就是例子（§2.7「改進：用自己的資料評測」）。
+- **為什麼不直接出貨。** 使用者端有三個未解的風險：個人專案修 bug 的 commit 少，十幾個 case 的波動可能比模型之間的差距大；
+  修 bug 的 commit 常混有其他改動，`--from-fix` 自動取得的目標位置可能不準；每個 case 跑 2 到 3 次，成本與耗時都不低。
 - `reviewstuff eval`：在使用者自己的 repo 上評測目前的 reviewer 設定。
 - **Case 來源：**
   - `reviewstuff eval add --from-fix <sha>`：把一個修 bug 的 commit 轉成 case，修之前的版本是 bad case，
     修改的位置是目標。
   - 也可以從 revert 建立 case。
   - guard case：已知乾淨的變更，必須零 Important。
-- **評分：** finding 落在目標行範圍 ±2 行即算命中；guard 必須零 Important；每個 case 取樣 2 次、不一致補第 3 次。
+- **評分：** finding 落在目標行範圍 ±2 行即算命中（reviewstuff 自訂的容許範圍，不是沿用 T3）；guard 必須零 Important；每個 case 取樣 2 次、不一致補第 3 次。
 - **指標：** recall、guard 的 false-positive rate、收斂所需輪數、總耗時。
 - **比較：** 與 baseline 比較，摘要記錄 prompt、規則與模型的 hash。
 - reviewstuff 本身的開發也用同一套 harness，任何 prompt、模型、規則變更都要重新評分。
@@ -522,7 +530,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 | Milestone | 內容 | 完成時可觀察的狀態 |
 |---|---|---|
-| **M0 Eval 地基** | eval harness、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時 |
+| **M0 Eval 地基** | 內部 eval harness（之後開放的 `reviewstuff eval` 共用同一套）、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時 |
 | **M1 Review 核心 v2** | finding schema v2、rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖 | eval 數字相對 Eval 地基（M0）的 baseline 有改善 |
 | **M2 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick/standard` 檔位 | guard FP 下降，recall 不退步 |
 | **M3 模型中立** | 本地 OpenAI-compatible、Anthropic；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review |

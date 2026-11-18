@@ -1,6 +1,6 @@
 # reviewstuff 使用情境設計
 
-- **日期：** 2026-11-12
+- **日期：** 2026-11-12（2026-11-18 修訂：`eval` 先作為內部工具，dogfood 證明有用再出貨）
 - **狀態：** 草案。這份文件是產品設計的上游：指令、檔位、輸出格式都從這裡的情境推導。和
   [《產品設計藍圖》](reviewstuff-product-design.md)衝突時以本文件為準，再回頭修改藍圖。
 - **讀者：** 決定產品方向的人
@@ -380,7 +380,7 @@ exit code 政策。
 | `reviewstuff dismiss` | Agent 邊寫邊檢查 |
 | `reviewstuff brief`（`--html`、`--since`、`--since-ack`） | 接手 AI 的成果、離開幾天後追上進度 |
 | `reviewstuff ack` | 離開幾天後追上進度 |
-| `reviewstuff eval`、`eval add --from-fix` | 被 bug 咬過之後、換模型或改規則之前 |
+| `reviewstuff eval`、`eval add --from-fix`（dogfood 證明有用才出貨，見 §5「先用 prototype 驗證的情境」） | 被 bug 咬過之後、換模型或改規則之前 |
 | `reviewstuff review --dry-run-request` | 程式碼不能離開公司 |
 | `reviewstuff doctor`（已存在） | 第一次使用時排除設定問題 |
 
@@ -429,6 +429,10 @@ exit code 政策。
 - 有沒有簡報漏掉、事後才發現的重要改動
 
 結果決定簡報要留哪些區塊、怎麼排序，然後才實作。
+
+「被 bug 咬過之後」與「換模型或改規則之前」也一樣不確定。eval harness 先作為 reviewstuff 開發用的內部工具（藍圖 §5.8「Eval」）；
+dogfood 時記錄自己是否真的會在修完 bug 後用 `eval add --from-fix` 建 case、自動取得的目標位置準不準、case 數量是否足以分出模型之間的差異。
+確認會用、數字可信，才出貨使用者指令 `reviewstuff eval`。
 
 ---
 
