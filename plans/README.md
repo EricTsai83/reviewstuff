@@ -41,7 +41,7 @@ service skeleton、flag 或空目錄。
 
 「不建立後續 plan 的 schema」有一個刻意例外：當同一個 machine-owned contract 會被連續數個 plan
 各改一次時，第一個 plan 必須一次定義完整的 contract，後續 plan 只填入行為。目前適用的是已實作的
-`ReviewReportV8` 與 `ReviewFindingV2`（`src/domain/report.ts`、`src/domain/finding.ts`；涵蓋 059–061 用到的 `round`、`roundLimitReached`、`status`、
+`ReviewReportV9` 與 `ReviewFindingV2`（`src/domain/report.ts`、`src/domain/finding.ts`；涵蓋 059–061 用到的 `round`、`roundLimitReached`、`status`、
 `counts.dismissed`）。這不允許建立 flag、service skeleton 或空目錄。
 
 ## 技術與驗證基線
@@ -66,7 +66,6 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 
 | Status | Order | Plan | Milestone |
 | --- | ---: | --- | --- |
-| [ ] TODO | 020 | [Review A Branch Against Its Merge Base](./020-review-a-branch-against-its-merge-base.md) | M1 本機迴圈 |
 | [ ] TODO | 059 | [Keep Review Rounds Across Runs](./059-keep-review-rounds-across-runs.md) | M1 本機迴圈 |
 | [ ] TODO | 060 | [Dismiss A Finding With A Reason](./060-dismiss-a-finding-with-a-reason.md) | M1 本機迴圈 |
 | [ ] TODO | 061 | [Ship The Review Loop Skill](./061-ship-the-review-loop-skill.md) | M1 本機迴圈 |
@@ -75,7 +74,7 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 | [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | M5 模型中立 |
 | [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 排除規則 |
 | [ ] TODO | 024 | [Exclude Review Paths In Config](./024-exclude-review-paths-in-config.md) | M6 排除規則 |
-| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 `ReviewReportV8` 改寫） |
+| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 `ReviewReportV9` 改寫） |
 | [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | M8 上手與文件 |
 | [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | M8 上手與文件 |
 | [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | M8 上手與文件 |
@@ -87,14 +86,14 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 之後、054 之前；M7 接在 024 之後；M9 放在最後。M5 的「Verify 用不同模型家族」與 M8 的 `init`、CI 範例也還沒有 plan。
 發布與打包（release artifact、簽章／notarize、Homebrew、npm）等 M8 完成後再規劃。
 
-**刻意不做的 plan（2026-11-30 刪除）：** `--from` 精確 commit 範圍、組合 committed 與 uncommitted scope（併入 020）、
+**刻意不做的 plan（2026-11-30 刪除）：** `--from` 精確 commit 範圍、組合 committed 與 uncommitted scope（已由 `--base` 涵蓋）、
 自動推斷 base branch、`--path` 篩選、`config show` 設定來源說明。沒有情境支撐，需要時從 git 歷史找回再改寫。
 
 ## Milestones
 
 | Milestone | Plans | Exit state |
 | --- | --- | --- |
-| M1 本機迴圈 | 020、059、060、061 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；結論靠 exit code 與 JSON 分支，輪數有上限，換 worktree 接得上 |
+| M1 本機迴圈 | 059、060、061 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；結論靠 exit code 與 JSON 分支，輪數有上限，換 worktree 接得上 |
 | M2 Eval 地基 | 056 | 能對現行 reviewer 量出 recall、guard 誤報率、耗時，並存下第一份 baseline |
 | M3 Review 核心 v2 | 待寫：rubric、規則載入（`REVIEW.md`/`AGENTS.md`，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 baseline 有改善 |
 | M4 驗證與分級 | 待寫：Verify 階段、Important/Nit/Pre-existing 判定、Important 需證據、去重、nit 上限、`quick` 檔位 | guard 誤報率下降，recall 不退步 |

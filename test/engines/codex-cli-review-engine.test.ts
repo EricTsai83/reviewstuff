@@ -24,10 +24,10 @@ import {
   type Service as CommandRunnerService,
 } from "../../src/platform/command-runner";
 import * as ScratchDirectory from "../../src/platform/scratch-directory";
-import { buildReviewRequestV1 } from "../../src/review/review-request";
+import { buildReviewRequestV2 } from "../../src/review/review-request";
 
-const request = buildReviewRequestV1({
-  repository: { scope: "working-tree" },
+const request = buildReviewRequestV2({
+  repository: { scope: { kind: "uncommitted" } },
   config: { model: "default" },
   files: [{
     path: "src/cart.ts",

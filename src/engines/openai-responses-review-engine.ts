@@ -20,7 +20,7 @@ import {
   ReviewEngineTimeoutError,
   ReviewEngineTransportError,
 } from "./review-engine";
-import type { ReviewRequestV1 } from "../review/review-request";
+import type { ReviewRequestV2 } from "../review/review-request";
 
 export const openAIResponsesEndpoint =
   "https://api.openai.com/v1/responses";
@@ -257,7 +257,7 @@ const validateConfiguration = (
 };
 
 const buildRequestBody = (
-  request: ReviewRequestV1,
+  request: ReviewRequestV2,
   execution: ReviewEngineExecution,
 ): string =>
   JSON.stringify({
@@ -434,7 +434,7 @@ const decodeFindings = (
 const review = (
   config: OpenAIResponsesReviewEngineConfig,
   transport: OpenAIResponsesTransport,
-  request: ReviewRequestV1,
+  request: ReviewRequestV2,
   execution: ReviewEngineExecution,
 ): Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError> =>
   Effect.gen(function* () {

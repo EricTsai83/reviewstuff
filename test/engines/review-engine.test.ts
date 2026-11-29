@@ -6,23 +6,23 @@ import {
   ReviewEngine,
 } from "../../src/engines/review-engine";
 import {
-  buildReviewRequestV1,
-  type ReviewRequestFileV1,
-  type ReviewRequestV1,
+  buildReviewRequestV2,
+  type ReviewRequestFileV2,
+  type ReviewRequestV2,
 } from "../../src/review/review-request";
 
 const buildRequest = (
-  files: ReadonlyArray<ReviewRequestFileV1>,
-): ReviewRequestV1 =>
-  buildReviewRequestV1({
-    repository: { scope: "working-tree" },
+  files: ReadonlyArray<ReviewRequestFileV2>,
+): ReviewRequestV2 =>
+  buildReviewRequestV2({
+    repository: { scope: { kind: "uncommitted" } },
     config: {
       model: "fake-reviewer-v1",
     },
     files,
   });
 
-const review = (request: ReviewRequestV1, concurrency = 1) =>
+const review = (request: ReviewRequestV2, concurrency = 1) =>
   ReviewEngine.pipe(
     Effect.flatMap((engine) =>
       engine.review(request, {

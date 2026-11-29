@@ -15,8 +15,8 @@ import {
   ReviewEngineTransportError,
 } from "../../src/engines/review-engine";
 import {
-  buildReviewRequestV1,
-  type ReviewRequestV1,
+  buildReviewRequestV2,
+  type ReviewRequestV2,
 } from "../../src/review/review-request";
 
 type Transport =
@@ -30,8 +30,8 @@ const execution: ReviewEngineExecution = {
   maxOutputTokens: 4_096,
 };
 
-const request: ReviewRequestV1 = buildReviewRequestV1({
-  repository: { scope: "working-tree" },
+const request: ReviewRequestV2 = buildReviewRequestV2({
+  repository: { scope: { kind: "uncommitted" } },
   config: { model: "gpt-5.6" },
   files: [{
     path: "src/example.ts",
@@ -79,7 +79,7 @@ const runFailure = (
     Effect.runPromise,
   );
 
-test("maps ReviewRequestV1 to a non-stored strict Responses request and decodes findings", async () => {
+test("maps ReviewRequestV2 to a non-stored strict Responses request and decodes findings", async () => {
   let outbound: TransportRequest | undefined;
 
   expect(

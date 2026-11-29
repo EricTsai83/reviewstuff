@@ -9,8 +9,8 @@ import {
 import { newSideHunks } from "../review/finding-anchor";
 import type { ReviewTransport } from "../domain/privacy";
 import type {
-  ReviewRequestFileV1,
-  ReviewRequestV1,
+  ReviewRequestFileV2,
+  ReviewRequestV2,
 } from "../review/review-request";
 
 export class ReviewEngineFailure extends Data.TaggedError(
@@ -136,7 +136,7 @@ export class ReviewEngine extends Context.Service<
      * upstream policy decisions; engines must not silently truncate it.
      * Candidates quote code instead of giving lines; reviewstuff anchors them. */
     readonly review: (
-      request: ReviewRequestV1,
+      request: ReviewRequestV2,
       execution: ReviewEngineExecution,
     ) => Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError>;
   }
@@ -146,7 +146,7 @@ const fakeFindingMarker = "REVIEWSTUFF_FAKE_FINDING";
 
 /** Reports every added line that contains the marker, quoting it verbatim. */
 const findingsForPatch = (
-  file: ReviewRequestFileV1,
+  file: ReviewRequestFileV2,
 ): ReadonlyArray<ReviewCandidateFinding> =>
   newSideHunks(file.patch).flatMap((hunk) =>
     hunk
@@ -165,7 +165,7 @@ const findingsForPatch = (
   );
 
 const review = (
-  request: ReviewRequestV1,
+  request: ReviewRequestV2,
   execution: ReviewEngineExecution,
 ): Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError> =>
   Effect.forEach(

@@ -2,7 +2,6 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Command, Flag } from "effect/cli";
-import { stagedScope, workingTreeScope } from "../domain/scope";
 import {
   renderJsonReport,
   renderTerminalReport,
@@ -30,9 +29,13 @@ const dryRunRequestFlag = Flag.Boolean("dry-run-request").pipe(
     "Preview the exact normalized request without invoking the review engine.",
   ),
 );
-const stagedFlag = Flag.Boolean("staged").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription("Review only changes staged in the index."),
+const baseFlag = Flag.String("base").pipe(
+  Flag.map((value) => value.trim()),
+  Flag.filter((value) => value.length > 0, () => "base must not be empty"),
+  Flag.optional,
+  Flag.withDescription(
+    "Review every change since the merge base with this ref, including commits, uncommitted changes, and untracked files.",
+  ),
 );
 const privacyFlag = Flag.Literals("privacy", [
   "local-only",
@@ -139,6 +142,7 @@ const collectCliConfigOverrides = (
 });
 
 export const reviewCommand = Command.make("review", {
+  base: baseFlag,
   concurrency: concurrencyFlag,
   dir: directoryFlag,
   dryRunRequest: dryRunRequestFlag,
@@ -148,13 +152,14 @@ export const reviewCommand = Command.make("review", {
   model: modelFlag,
   privacy: privacyFlag,
   provider: providerFlag,
-  staged: stagedFlag,
   timeoutMs: timeoutFlag,
 }).pipe(
   Command.withDescription("Review local Git changes."),
   Command.withHandler((cliOptions) => {
     const input = {
-      scope: cliOptions.staged ? stagedScope : workingTreeScope,
+      scope: Option.isSome(cliOptions.base)
+        ? { kind: "branch" as const, baseRef: cliOptions.base.value }
+        : { kind: "uncommitted" as const },
       ...(Option.isSome(cliOptions.dir) && {
         repositoryPath: cliOptions.dir.value,
       }),

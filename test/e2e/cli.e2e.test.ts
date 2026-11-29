@@ -10,6 +10,7 @@ import {
   makeRepository,
   makeTemporaryDirectory,
   runCliProcess,
+  runProcess,
   runCli,
   runCliExpectingExit,
   runCliExpectingFailure,
@@ -89,10 +90,10 @@ describe("reviewstuff binary", () => {
     expect(
       JSON.parse(await runCli(["review", "--engine", "fake", "--json"], { cwd })),
     ).toMatchObject({
-      schemaVersion: 8,
+      schemaVersion: 9,
       verdict: "no-issues",
       counts: { important: 0, nit: 0, preExisting: 0, dismissed: 0 },
-      scope: "working-tree",
+      scope: { kind: "uncommitted" },
       privacy: {
         mode: "local-only",
         transport: "local",
@@ -152,7 +153,7 @@ describe("reviewstuff binary", () => {
       budget: { maxTokens: number; outputReserveTokens: number };
     };
 
-    expect(report.schemaVersion).toBe(8);
+    expect(report.schemaVersion).toBe(9);
     expect(report.budget).toMatchObject({
       maxTokens: 128_000,
       outputReserveTokens: 16_384,
@@ -344,39 +345,6 @@ describe("reviewstuff binary", () => {
     expect(result.stderr).toContain("model must not be empty");
   });
 
-  test("--staged reviews only the index", async () => {
-    const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/staged.ts`,
-      "// REVIEWSTUFF_FAKE_FINDING staged\n",
-    );
-    await runGit(cwd, ["add", "staged.ts"]);
-    await Bun.write(
-      `${cwd}/untracked.ts`,
-      "// REVIEWSTUFF_FAKE_FINDING untracked\n",
-    );
-
-    const report = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--staged", "--json"], { cwd }),
-    ) as {
-      coverage: { files: ReadonlyArray<{ status: string }> };
-      scope: string;
-      findings: ReadonlyArray<{ file: string }>;
-    };
-
-    expect(report.scope).toBe("staged");
-    expect(reportSummary(report)).toEqual({
-      changedFiles: 1,
-      reviewedFiles: 1,
-      truncatedFiles: 0,
-      skippedFiles: 0,
-      findings: 1,
-    });
-    expect(report.findings.map((finding) => finding.file)).toEqual([
-      "staged.ts",
-    ]);
-  });
-
   test("working-tree findings use net lines and unique IDs", async () => {
     const cwd = await makeRepository();
     const marker = "// REVIEWSTUFF_FAKE_FINDING";
@@ -430,7 +398,7 @@ describe("reviewstuff binary", () => {
     await runGit(cwd, ["commit", "--quiet", "-m", "add rename fixture"]);
     await runGit(cwd, ["mv", "old.ts", "new.ts"]);
 
-    for (const args of [["review", "--engine", "fake", "--json"], ["review", "--engine", "fake", "--staged", "--json"]]) {
+    for (const args of [["review", "--engine", "fake", "--json"], ["review", "--engine", "fake", "--base", "HEAD", "--json"]]) {
       const report = JSON.parse(await runCli(args, { cwd })) as {
         coverage: { files: ReadonlyArray<{ status: string }> };
         findings: ReadonlyArray<unknown>;
@@ -581,7 +549,7 @@ describe("request preview", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
-    expect(request.schemaVersion).toBe(1);
+    expect(request.schemaVersion).toBe(2);
     expect(request.context.files.map((file) => file.path)).toEqual([
       "preview.ts",
     ]);
@@ -1025,7 +993,7 @@ describe("review exit-code contract", () => {
 describe("report contract", () => {
   // Changing this file means changing the machine contract AI factories parse.
   // Update it only together with the schema version policy in plans/README.md.
-  test("--json output matches the golden v8 report", async () => {
+  test("--json output matches the golden v9 report", async () => {
     const cwd = await makeRepository();
     await Bun.write(
       `${cwd}/cart.ts`,
@@ -1040,7 +1008,7 @@ describe("report contract", () => {
 
     const stdout = await runCli(["review", "--engine", "fake", "--json"], { cwd });
     const golden = await Bun.file(
-      `${import.meta.dir}/../fixtures/reports/review-report-v8-golden.json`,
+      `${import.meta.dir}/../fixtures/reports/review-report-v9-golden.json`,
     ).text();
 
     expect(stdout).toBe(golden);
@@ -1132,5 +1100,141 @@ describe("codex-cli engine", () => {
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("privacy=local-only");
     expect(await Bun.file(`${bin}/argv.txt`).exists()).toBe(false);
+  });
+});
+
+describe("branch review with --base", () => {
+  const commitAll = async (cwd: string, message: string) => {
+    await runGit(cwd, ["add", "-A"]);
+    await runGit(cwd, ["commit", "--quiet", "-m", message]);
+  };
+
+  const revParse = async (cwd: string, revision: string) =>
+    (await runProcess("git", ["rev-parse", revision], { cwd })).stdout.trim();
+
+  const currentBranch = async (cwd: string) =>
+    (await runProcess("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd }))
+      .stdout.trim();
+
+  /** main gains an upstream-only commit after `feature` branches off. */
+  const divergedRepository = async () => {
+    const cwd = await makeRepository();
+    await runGit(cwd, ["branch", "-M", "main"]);
+    await runGit(cwd, ["checkout", "--quiet", "-b", "feature"]);
+    await Bun.write(`${cwd}/feature.ts`, "// REVIEWSTUFF_FAKE_FINDING committed\n");
+    await Bun.write(`${cwd}/both.ts`, "export const step = 1;\n");
+    await commitAll(cwd, "feature work");
+    await runGit(cwd, ["checkout", "--quiet", "main"]);
+    await Bun.write(`${cwd}/upstream.ts`, "export const upstream = true;\n");
+    await commitAll(cwd, "upstream only");
+    await runGit(cwd, ["checkout", "--quiet", "feature"]);
+    return cwd;
+  };
+
+  test("reviews commits, uncommitted edits, and untracked files since the merge base", async () => {
+    const cwd = await divergedRepository();
+    // The same file changed in a commit and again in the working tree.
+    await Bun.write(`${cwd}/both.ts`, "export const step = 2;\n");
+    await Bun.write(`${cwd}/untracked.ts`, "export const fresh = true;\n");
+
+    const report = JSON.parse(
+      await runCli(["review", "--engine", "fake", "--base", "main", "--json"], { cwd }),
+    ) as {
+      scope: { kind: string; baseRef: string; mergeBase: string; head: string };
+      coverage: { files: ReadonlyArray<{ path: string; source: string }> };
+      findings: ReadonlyArray<{ file: string }>;
+    };
+
+    expect(report.scope).toEqual({
+      kind: "branch",
+      baseRef: "main",
+      mergeBase: await revParse(cwd, "main~1"),
+      head: await revParse(cwd, "HEAD"),
+    });
+    // upstream.ts is only on main, so it is not part of this branch's changes,
+    // and both.ts appears once even though a commit and the working tree changed it.
+    expect(report.coverage.files.map(({ path, source }) => ({ path, source }))).toEqual([
+      { path: "both.ts", source: "working-tree" },
+      { path: "feature.ts", source: "working-tree" },
+      { path: "untracked.ts", source: "untracked" },
+    ]);
+    expect(report.findings.map((finding) => finding.file)).toEqual(["feature.ts"]);
+  });
+
+  test("the terminal report names the merge base", async () => {
+    const cwd = await divergedRepository();
+    const mergeBase = await revParse(cwd, "main~1");
+
+    const terminal = await runCli(["review", "--engine", "fake", "--base", "main"], { cwd });
+
+    expect(terminal).toContain(
+      `Scope: changes since the merge base ${mergeBase.slice(0, 12)} with main, through the working tree.`,
+    );
+  });
+
+  test("a base equal to a clean HEAD has nothing to review", async () => {
+    const cwd = await makeRepository();
+
+    const terminal = await runCli(["review", "--engine", "fake", "--base", "HEAD"], { cwd });
+
+    expect(terminal).toStartWith("No changes to review.");
+  });
+
+  test("works from a detached HEAD", async () => {
+    const cwd = await divergedRepository();
+    await runGit(cwd, ["checkout", "--quiet", "--detach", "feature"]);
+
+    const report = JSON.parse(
+      await runCli(["review", "--engine", "fake", "--base", "main", "--json"], { cwd }),
+    ) as { findings: ReadonlyArray<{ file: string }> };
+
+    expect(report.findings.map((finding) => finding.file)).toEqual(["feature.ts"]);
+  });
+
+  test.each([["no-such-branch"], ["--upload-pack=evil"]])(
+    "an unknown base %p fails before any review",
+    async (ref) => {
+      const cwd = await makeRepository();
+
+      const result = await runCliProcess(
+        ["review", "--engine", "fake", `--base=${ref}`],
+        { cwd },
+      );
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("does not name a commit in this repository");
+    },
+  );
+
+  test("a base with no shared history fails instead of falling back", async () => {
+    const cwd = await makeRepository();
+    const mainBranch = await currentBranch(cwd);
+    await runGit(cwd, ["checkout", "--quiet", "--orphan", "unrelated"]);
+    await runGit(cwd, ["rm", "-rf", "--quiet", "."]);
+    await Bun.write(`${cwd}/other.ts`, "export const other = true;\n");
+    await commitAll(cwd, "unrelated root");
+
+    const result = await runCliProcess(
+      ["review", "--engine", "fake", "--base", mainBranch],
+      { cwd },
+    );
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("shares no history with HEAD");
+  });
+
+  test("a HEAD without commits cannot have a merge base", async () => {
+    const cwd = await makeRepository();
+    const mainBranch = await currentBranch(cwd);
+    await runGit(cwd, ["checkout", "--quiet", "--orphan", "empty"]);
+
+    const result = await runCliProcess(
+      ["review", "--engine", "fake", "--base", mainBranch],
+      { cwd },
+    );
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("HEAD has no commit yet");
   });
 });

@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
 import type { ReviewBudgetFile } from "./review-budget";
 import {
-  type ReviewRequestV1,
-  ReviewRequestV1Schema,
+  type ReviewRequestV2,
+  ReviewRequestV2Schema,
 } from "./review-request";
 import {
   ReviewRedactionSummaryV1Schema,
@@ -11,9 +11,9 @@ import {
   type ReviewRedactionSummaryV1,
 } from "../domain/redaction";
 
-export const RedactedReviewRequestV1Schema = Schema.Struct({
+export const RedactedReviewRequestV2Schema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
-  request: ReviewRequestV1Schema,
+  request: ReviewRequestV2Schema,
   redaction: ReviewRedactionSummaryV1Schema,
 });
 
@@ -21,8 +21,8 @@ export type {
   ReviewRedactionReason,
   ReviewRedactionSummaryV1,
 } from "../domain/redaction";
-export type RedactedReviewRequestV1 =
-  typeof RedactedReviewRequestV1Schema.Type;
+export type RedactedReviewRequestV2 =
+  typeof RedactedReviewRequestV2Schema.Type;
 
 export const reviewRedactionTokens: Readonly<
   Record<ReviewRedactionReason, string>
@@ -351,9 +351,9 @@ const redactRequestTree = (
   return value;
 };
 
-const validateRedactedReviewRequestV1 = (
-  result: RedactedReviewRequestV1,
-): RedactedReviewRequestV1 => {
+const validateRedactedReviewRequestV2 = (
+  result: RedactedReviewRequestV2,
+): RedactedReviewRequestV2 => {
   validateReviewRedactionSummary(result.redaction, (reason) => {
     throw new Error(`Invalid redaction summary: ${reason}`);
   });
@@ -361,11 +361,11 @@ const validateRedactedReviewRequestV1 = (
   return result;
 };
 
-export const decodeRedactedReviewRequestV1 = (
+export const decodeRedactedReviewRequestV2 = (
   input: unknown,
-): RedactedReviewRequestV1 =>
-  validateRedactedReviewRequestV1(
-    Schema.decodeUnknownSync(RedactedReviewRequestV1Schema)(input, {
+): RedactedReviewRequestV2 =>
+  validateRedactedReviewRequestV2(
+    Schema.decodeUnknownSync(RedactedReviewRequestV2Schema)(input, {
       onExcessProperty: "error",
     }),
   );
@@ -426,13 +426,13 @@ export const redactReviewFileContents = (
   });
 };
 
-export const redactReviewRequestV1 = (
-  request: ReviewRequestV1,
-): RedactedReviewRequestV1 => {
+export const redactReviewRequestV2 = (
+  request: ReviewRequestV2,
+): RedactedReviewRequestV2 => {
   const counts: Record<ReviewRedactionReason, number> = emptyRedactionCounts();
   const redactedRequest = redactRequestTree(request, counts);
 
-  return decodeRedactedReviewRequestV1({
+  return decodeRedactedReviewRequestV2({
     schemaVersion: 1,
     request: redactedRequest,
     redaction: redactionSummary(counts),

@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { RepositoryContext } from "../domain/repository";
-import type { ReviewScope } from "../domain/scope";
+import type { ReviewScope, ReviewScopeSelection } from "../domain/scope";
 import * as CommandRunner from "../platform/command-runner";
 import {
   findUnmergedPaths,
@@ -13,6 +13,7 @@ import {
 import {
   executeGit,
   gitDiffTimeoutMilliseconds,
+  parseGitObjectId,
   gitMetadataMaxOutputBytes,
   gitObjectMetadataMaxOutputBytes,
   requireGitSuccess,
@@ -23,7 +24,9 @@ import {
   type GitDiff,
 } from "./git-diff";
 import {
+  GitBaseRefNotFoundError,
   GitInvalidOutputError,
+  GitMergeBaseUnavailableError,
   GitNotRepositoryError,
   GitRepositoryPathNotFoundError,
   GitUnmergedPathsError,
@@ -40,6 +43,7 @@ export type {
 } from "./git-diff";
 export type { GitDiffHunk } from "./unified-diff-parser";
 export {
+  GitBaseRefNotFoundError,
   GitChangedFileUnavailableError,
   GitCommandError,
   type GitCommandFailure,
@@ -49,6 +53,7 @@ export {
   type GitError,
   GitExecutionError,
   GitInvalidOutputError,
+  GitMergeBaseUnavailableError,
   GitNotRepositoryError,
   GitRepositoryPathNotFoundError,
   type GitProcessPhase,
@@ -65,6 +70,14 @@ export class GitService extends Context.Service<
     readonly resolveRepository: (
       candidatePath?: string,
     ) => Effect.Effect<RepositoryContext, GitError>;
+    /**
+     * Resolves a requested scope. A branch scope pins its merge base and
+     * `HEAD` to object ids so the reviewed range can be reproduced.
+     */
+    readonly resolveScope: (
+      repository: RepositoryContext,
+      selection: ReviewScopeSelection,
+    ) => Effect.Effect<ReviewScope, GitError>;
     /**
      * Collects normalized metadata for every selected file and complete text
      * hunks when the file is not binary.
@@ -336,24 +349,6 @@ const resolveReviewBase = Effect.fn("GitService.resolveReviewBase")(
   },
 );
 
-const collectStagedDiff = Effect.fn("GitService.collectStagedDiff")(
-  (
-    runner: CommandRunner.Service,
-    repositoryRoot: string,
-    stagedChanges: ReadonlyArray<GitChange>,
-  ): Effect.Effect<GitDiff, GitError> =>
-    ensureNoUnmergedChanges(stagedChanges).pipe(
-      Effect.andThen(
-        collectDiffPatches({
-          runner,
-          targets: stagedChanges,
-          source: "staged",
-          repositoryRoot,
-        }),
-      ),
-    ),
-);
-
 const listingConcurrency = 2;
 
 const collectWorkingTreeDiff = Effect.fn(
@@ -362,6 +357,7 @@ const collectWorkingTreeDiff = Effect.fn(
   runner: CommandRunner.Service,
   repositoryRoot: string,
   stagedChanges: ReadonlyArray<GitChange>,
+  reviewBaseEffect: Effect.Effect<string, GitError>,
 ): Effect.fn.Return<GitDiff, GitError> {
   const unstagedChanges = yield* listTrackedChanges(
     runner,
@@ -375,7 +371,7 @@ const collectWorkingTreeDiff = Effect.fn(
   const [untrackedFiles, reviewBase] = yield* Effect.all(
     [
       listUntrackedFiles(runner, repositoryRoot),
-      resolveReviewBase(runner, repositoryRoot),
+      reviewBaseEffect,
     ],
     { concurrency: listingConcurrency },
   );
@@ -421,30 +417,110 @@ const collectWorkingTreeDiff = Effect.fn(
   };
 });
 
+const verifyCommit = (
+  runner: CommandRunner.Service,
+  repositoryRoot: string,
+  operation: string,
+  revision: string,
+): Effect.Effect<string | undefined, GitError> =>
+  executeGit(
+    runner,
+    operation,
+    ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`],
+    {
+      maxOutputBytes: gitObjectMetadataMaxOutputBytes,
+      workingDirectory: repositoryRoot,
+    },
+  ).pipe(
+    Effect.flatMap((result): Effect.Effect<string | undefined, GitError> => {
+      if (result.exitCode === 1) {
+        return Effect.succeed(undefined);
+      }
+      if (result.exitCode !== 0) {
+        return Effect.fail(makeGitCommandError(operation, result));
+      }
+      const objectId = parseGitObjectId(result.stdout);
+      return objectId === undefined
+        ? Effect.fail(
+          new GitInvalidOutputError({
+            operation,
+            outputBytes: Buffer.byteLength(result.stdout),
+          }),
+        )
+        : Effect.succeed(objectId);
+    }),
+  );
+
+const resolveScope = Effect.fn("GitService.resolveScope")(function* (
+  runner: CommandRunner.Service,
+  repository: RepositoryContext,
+  selection: ReviewScopeSelection,
+): Effect.fn.Return<ReviewScope, GitError> {
+  if (selection.kind === "uncommitted") {
+    return { kind: "uncommitted" };
+  }
+
+  const repositoryRoot = repository.root;
+  const ref = selection.baseRef;
+  // `--end-of-options` already keeps a leading dash from becoming an option;
+  // refusing it outright keeps the error message about the ref.
+  const base = ref.startsWith("-")
+    ? undefined
+    : yield* verifyCommit(runner, repositoryRoot, "resolve review base ref", ref);
+  if (base === undefined) {
+    return yield* new GitBaseRefNotFoundError({ ref });
+  }
+
+  const head = yield* verifyCommit(runner, repositoryRoot, "resolve HEAD", "HEAD");
+  if (head === undefined) {
+    return yield* new GitMergeBaseUnavailableError({ ref, reason: "no-head-commit" });
+  }
+
+  const operation = "resolve merge base";
+  const result = yield* executeGit(runner, operation, ["merge-base", base, head], {
+    maxOutputBytes: gitObjectMetadataMaxOutputBytes,
+    workingDirectory: repositoryRoot,
+  });
+  if (result.exitCode === 1) {
+    return yield* new GitMergeBaseUnavailableError({
+      ref,
+      reason: "no-common-ancestor",
+    });
+  }
+  if (result.exitCode !== 0) {
+    return yield* makeGitCommandError(operation, result);
+  }
+  const mergeBase = parseGitObjectId(result.stdout);
+  if (mergeBase === undefined) {
+    return yield* new GitInvalidOutputError({
+      operation,
+      outputBytes: Buffer.byteLength(result.stdout),
+    });
+  }
+
+  return { kind: "branch", baseRef: ref, mergeBase, head };
+});
+
 const readDiff = Effect.fn("GitService.readDiff")(function* (
   runner: CommandRunner.Service,
   repository: RepositoryContext,
   scope: ReviewScope,
 ): Effect.fn.Return<GitDiff, GitError> {
   const repositoryRoot = repository.root;
+  // Staged changes are listed only to detect unresolved conflicts.
   const stagedChanges = yield* listTrackedChanges(
     runner,
     repositoryRoot,
     "staged",
   );
 
-  if (scope === "staged") {
-    return yield* collectStagedDiff(
-      runner,
-      repositoryRoot,
-      stagedChanges,
-    );
-  }
-
   return yield* collectWorkingTreeDiff(
     runner,
     repositoryRoot,
     stagedChanges,
+    scope.kind === "branch"
+      ? Effect.succeed(scope.mergeBase)
+      : resolveReviewBase(runner, repositoryRoot),
   );
 });
 
@@ -454,6 +530,8 @@ export const make = Effect.gen(function* () {
   return GitService.of({
     resolveRepository: (candidatePath) =>
       resolveRepository(runner, candidatePath),
+    resolveScope: (repository, selection) =>
+      resolveScope(runner, repository, selection),
     readDiff: (repository, scope) => readDiff(runner, repository, scope),
   });
 });

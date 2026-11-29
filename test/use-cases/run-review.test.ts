@@ -21,7 +21,7 @@ import {
   ReviewSelectionUnsupportedError,
 } from "../../src/engines/review-engine-registry";
 import { GitService } from "../../src/git/git-service";
-import type { ReviewRequestV1 } from "../../src/review/review-request";
+import type { ReviewRequestV2 } from "../../src/review/review-request";
 import { fallbackReviewRequestEstimator } from "../../src/review/review-budget";
 import {
   decideReviewPrivacy,
@@ -51,16 +51,28 @@ const registryWithEngine = (
   });
 const fakeReviewEngineRegistry = registryWithEngine(fakeReviewEngine);
 const services = Layer.merge(config, fakeReviewEngineRegistry);
+const resolveScope: GitService["Service"]["resolveScope"] = (_repository, selection) =>
+  Effect.succeed(
+    selection.kind === "uncommitted"
+      ? { kind: "uncommitted" }
+      : {
+        kind: "branch",
+        baseRef: selection.baseRef,
+        mergeBase: "a".repeat(40),
+        head: "b".repeat(40),
+      },
+  );
 const makeGit = (
   service: Pick<GitService["Service"], "readDiff">,
 ) =>
   Layer.succeed(GitService, {
     resolveRepository: () => Effect.succeed(repository),
+    resolveScope,
     ...service,
   });
 const gitTextFile = (
   path: string,
-  source: "staged" | "working-tree" | "untracked",
+  source: "working-tree" | "untracked",
   patch: string,
 ) => {
   const header = patch.split("\n", 1)[0] ?? "";
@@ -89,6 +101,7 @@ test("runReview resolves the repository once and shares its context", async () =
   let configRepository: typeof selectedRepository | undefined;
   let diffRepository: typeof selectedRepository | undefined;
   const git = Layer.succeed(GitService, {
+    resolveScope,
     resolveRepository: (candidatePath) =>
       Effect.sync(() => {
         resolvedPath = candidatePath;
@@ -109,7 +122,7 @@ test("runReview resolves the repository once and shares its context", async () =
   });
 
   await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     repositoryPath: "../selected",
   }).pipe(
     Effect.provide(
@@ -129,7 +142,7 @@ test("runReview rejects unsupported selections before Git work", async () => {
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       engine: "unsupported",
     },
@@ -199,7 +212,7 @@ test("local-only refuses a cloud transport before diff or engine work", async ()
       }),
   });
 
-  const error = await runReview({ scope: "working-tree" }).pipe(
+  const error = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.flip,
     Effect.runPromise,
@@ -239,7 +252,7 @@ test("cloud-allowed invokes a cloud transport and records the decision", async (
   });
 
   const report = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: { privacy: "cloud-allowed" },
   }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
@@ -286,7 +299,7 @@ test("runReview selects OpenAI through the registry and uses a fake transport", 
   );
 
   const report = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       engine: "openai",
       model: "gpt-example",
@@ -329,7 +342,7 @@ test("real registry refuses local-only OpenAI before credential or transport wor
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       engine: "openai",
       model: "gpt-example",
@@ -368,7 +381,7 @@ test("preview resolves an OpenAI request without credentials or cloud authorizat
   );
 
   const request = await previewReviewRequest({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       engine: "openai",
       model: "gpt-example",
@@ -388,7 +401,7 @@ test("runReview applies the resolved timeout to Git diff work", async () => {
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: { timeoutMs: 1 },
   }).pipe(
     Effect.provide(Layer.merge(git, services)),
@@ -418,7 +431,7 @@ test("runReview applies the same resolved timeout to engine work", async () => {
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: { timeoutMs: 1 },
   }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
@@ -443,7 +456,7 @@ test("runReview builds the normalized request before invoking the engine", async
   const git = makeGit({
     readDiff: () => Effect.succeed({ files: [file] }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   let receivedExecution: ReviewEngineExecution | undefined;
   const engine = registryWithEngine({
     transport: "local",
@@ -456,7 +469,7 @@ test("runReview builds the normalized request before invoking the engine", async
   });
 
   await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       model: "fake-reviewer-v1",
       concurrency: 1,
@@ -467,10 +480,10 @@ test("runReview builds the normalized request before invoking the engine", async
   );
 
   expect(received).toMatchObject({
-    schemaVersion: 1,
+    schemaVersion: 2,
     context: {
       contentType: "untrusted-repository-data",
-      repository: { scope: "working-tree" },
+      repository: { scope: { kind: "uncommitted" } },
       files: [requestFile],
     },
     options: {
@@ -502,7 +515,7 @@ test("preview returns the exact redacted request without invoking the engine", a
       }),
   });
   let engineCalls = 0;
-  const received: Array<ReviewRequestV1> = [];
+  const received: Array<ReviewRequestV2> = [];
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -515,7 +528,7 @@ test("preview returns the exact redacted request without invoking the engine", a
   const provided = Layer.mergeAll(git, config, engine);
 
   const preview = await previewReviewRequest({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
   }).pipe(
     Effect.provide(provided),
     Effect.runPromise,
@@ -525,7 +538,7 @@ test("preview returns the exact redacted request without invoking the engine", a
   expect(JSON.stringify(preview)).not.toContain(apiKey);
   expect(JSON.stringify(preview)).toContain("[REDACTED:api-key]");
 
-  await runReview({ scope: "working-tree" }).pipe(
+  await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(provided),
     Effect.runPromise,
   );
@@ -540,7 +553,7 @@ test("preview applies the resolved timeout to request preparation", async () => 
   });
 
   const error = await previewReviewRequest({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: { timeoutMs: 1 },
   }).pipe(
     Effect.provide(Layer.merge(git, services)),
@@ -572,7 +585,7 @@ test("runReview gives the engine only redacted repository data", async () => {
         ],
       }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -582,7 +595,7 @@ test("runReview gives the engine only redacted repository data", async () => {
       }),
   });
 
-  await runReview({ scope: "working-tree" }).pipe(
+  await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.runPromise,
   );
@@ -622,7 +635,7 @@ test("engine failures cannot echo the original secret through their cause", asyn
       ),
   });
 
-  const error = await runReview({ scope: "working-tree" }).pipe(
+  const error = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.flip,
     Effect.runPromise,
@@ -650,13 +663,13 @@ test("runReview produces deterministic findings from added marker lines", async 
         ],
       }),
   });
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.merge(git, services)),
     Effect.runPromise,
   );
 
   expect(report).toMatchObject({
-    schemaVersion: 8,
+    schemaVersion: 9,
     verdict: "issues-found",
     tier: "standard",
     final: true,
@@ -664,7 +677,7 @@ test("runReview produces deterministic findings from added marker lines", async 
     roundLimitReached: false,
     counts: { important: 1, nit: 0, preExisting: 0, dismissed: 0 },
     dropped: [],
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     privacy: {
       mode: "local-only",
       transport: "local",
@@ -709,8 +722,8 @@ test("runReview produces deterministic findings from added marker lines", async 
 });
 
 test("fingerprints do not change when the same patch is staged", async () => {
-  const review = (source: "staged" | "working-tree") =>
-    runReview({ scope: "working-tree" }).pipe(
+  const review = (source: "untracked" | "working-tree") =>
+    runReview({ scope: { kind: "uncommitted" } }).pipe(
       Effect.provide(Layer.merge(
         makeGit({
           readDiff: () =>
@@ -730,11 +743,11 @@ test("fingerprints do not change when the same patch is staged", async () => {
       Effect.runPromise,
     );
 
-  expect(await review("working-tree")).toBe(await review("staged"));
+  expect(await review("working-tree")).toBe(await review("untracked"));
 });
 
 test("a skipped binary file keeps the coverage complete", async () => {
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.merge(
       makeGit({
         readDiff: () =>
@@ -810,7 +823,7 @@ test("runReview sends only budget-selected hunks and reports the same coverage",
         ],
       }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -821,7 +834,7 @@ test("runReview sends only budget-selected hunks and reports the same coverage",
   });
 
   const report = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       requestBudget: {
         maxTokens: 1_800,
@@ -882,7 +895,7 @@ test("runReview skips the engine when no hunk fits the request budget", async ()
   const hugeHunk = `@@ -0,0 +1 @@\n+${"x".repeat(4_000)}\n`;
   let engineCalls = 0;
   const report = await runReview({
-    scope: "staged",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       requestBudget: {
         // The request envelope alone estimates at about 1,100 tokens.
@@ -896,7 +909,7 @@ test("runReview skips the engine when no hunk fits the request budget", async ()
       makeGit({
         readDiff: () =>
           Effect.succeed({
-            files: [gitTextFile("oversized.ts", "staged", hugeHunk)],
+            files: [gitTextFile("oversized.ts", "working-tree", hugeHunk)],
           }),
       }),
       config,
@@ -915,7 +928,7 @@ test("runReview skips the engine when no hunk fits the request budget", async ()
   expect(engineCalls).toBe(0);
   expect(report.coverage.files).toEqual([{
     path: "oversized.ts",
-    source: "staged",
+    source: "working-tree",
     status: "skipped",
     reason: "request-budget",
     selectedHunks: 0,
@@ -932,10 +945,10 @@ test("runReview skips the engine when no hunk fits the request budget", async ()
 
 test("runReview sends metadata-only files to the engine", async () => {
   let engineCalls = 0;
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const metadataOnly = gitTextFile("empty.ts", "untracked", "");
 
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(
       makeGit({
         readDiff: () => Effect.succeed({ files: [metadataOnly] }),
@@ -992,7 +1005,7 @@ test("runReview propagates typed engine failures", async () => {
     review: () => Effect.fail(failure),
   });
 
-  const error = await runReview({ scope: "working-tree" }).pipe(
+  const error = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.flip,
     Effect.runPromise,
@@ -1036,7 +1049,7 @@ test("redaction runs before the budget so the sent payload stays inside it", asy
         ],
       }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -1046,7 +1059,7 @@ test("redaction runs before the budget so the sent payload stays inside it", asy
       }),
   });
 
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.runPromise,
   );
@@ -1090,7 +1103,7 @@ test.each([2_100, 3_000, 6_000, 12_000, 128_000])(
           ],
         }),
     });
-    const received: Array<ReviewRequestV1> = [];
+    const received: Array<ReviewRequestV2> = [];
     const engine = registryWithEngine({
       transport: "local",
       review: (request) =>
@@ -1101,7 +1114,7 @@ test.each([2_100, 3_000, 6_000, 12_000, 128_000])(
     });
 
     const report = await runReview({
-      scope: "working-tree",
+      scope: { kind: "uncommitted" },
       configOverrides: {
         requestBudget: {
           maxTokens,
@@ -1139,7 +1152,7 @@ test("redacts a private key that spans two hunks of one file", async () => {
         ],
       }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -1149,7 +1162,7 @@ test("redacts a private key that spans two hunks of one file", async () => {
       }),
   });
 
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.runPromise,
   );
@@ -1179,7 +1192,7 @@ test("literal redaction markers are not reported as removed secrets", async () =
         ],
       }),
   });
-  let received: ReviewRequestV1 | undefined;
+  let received: ReviewRequestV2 | undefined;
   const engine = registryWithEngine({
     transport: "local",
     review: (request) =>
@@ -1189,7 +1202,7 @@ test("literal redaction markers are not reported as removed secrets", async () =
       }),
   });
 
-  const report = await runReview({ scope: "working-tree" }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.runPromise,
   );
@@ -1235,7 +1248,7 @@ test("engine deadline calculation uses a monotonic clock", async () => {
       }),
   });
 
-  await runReview({ scope: "working-tree" }).pipe(
+  await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.provideService(Clock.Clock, monotonicOnlyClock),
     Effect.runPromise,
@@ -1278,7 +1291,7 @@ test("an engine timeout is reported as an engine failure, not a review timeout",
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: { timeoutMs: 1_000 },
   }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
@@ -1305,7 +1318,7 @@ test("a cloud engine refuses a zero output reserve with the config key", async (
   });
 
   const error = await runReview({
-    scope: "working-tree",
+    scope: { kind: "uncommitted" },
     configOverrides: {
       privacy: "cloud-allowed",
       requestBudget: {

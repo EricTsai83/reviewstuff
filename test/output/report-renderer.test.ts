@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ReviewFindingV2 } from "../../src/domain/finding";
 import {
-  decodeReviewReportV8,
+  decodeReviewReportV9,
   type ReviewReport,
 } from "../../src/domain/report";
 import type { ReviewFileCoverage } from "../../src/domain/review-file";
@@ -10,9 +10,9 @@ import {
   renderTerminalReport,
 } from "../../src/output/report-renderer";
 
-const fixture = decodeReviewReportV8(
+const fixture = decodeReviewReportV9(
   await Bun.file(
-    new URL("../fixtures/reports/review-report-v8.json", import.meta.url),
+    new URL("../fixtures/reports/review-report-v9.json", import.meta.url),
   ).json(),
 );
 

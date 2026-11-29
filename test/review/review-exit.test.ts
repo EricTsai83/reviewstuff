@@ -5,10 +5,10 @@ import type {
 } from "../../src/domain/finding";
 import {
   countFindings,
-  decodeReviewReportV8,
+  decodeReviewReportV9,
   deriveVerdict,
   isCoverageComplete,
-  type ReviewReportV8,
+  type ReviewReportV9,
 } from "../../src/domain/report";
 import {
   isResourceSkip,
@@ -16,9 +16,9 @@ import {
 } from "../../src/domain/review-file";
 import { decideReviewExit } from "../../src/review/review-exit";
 
-const fixture = decodeReviewReportV8(
+const fixture = decodeReviewReportV9(
   await Bun.file(
-    new URL("../fixtures/reports/review-report-v8.json", import.meta.url),
+    new URL("../fixtures/reports/review-report-v9.json", import.meta.url),
   ).json(),
 );
 
@@ -49,10 +49,10 @@ const finding = (severity: FindingSeverity, index = 1): ReviewFindingV2 => ({
 const report = (
   files: ReadonlyArray<ReviewFileCoverage>,
   findings: ReadonlyArray<ReviewFindingV2> = [],
-): ReviewReportV8 => {
+): ReviewReportV9 => {
   const complete = isCoverageComplete(files);
 
-  return decodeReviewReportV8({
+  return decodeReviewReportV9({
     ...fixture,
     verdict: deriveVerdict(complete, findings),
     counts: countFindings(findings),

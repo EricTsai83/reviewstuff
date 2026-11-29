@@ -81,7 +81,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     expect(workingTree.summary.skippedFiles).toBe(0);
 
     await runGit(cwd, ["add", "-A"]);
-    const staged = await review(cwd, ["--staged"]);
+    const staged = await review(cwd);
 
     expect(occurrences(reportedPaths(staged), "link.ts")).toBe(1);
     expect(staged.summary.changedFiles).toBe(1);
@@ -114,7 +114,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     await Bun.write(`${cwd}/source.ts`, `${source}// REVIEWSTUFF added\n`);
     await runGit(cwd, ["add", "copy.ts", "source.ts"]);
 
-    const report = await review(cwd, ["--staged"]);
+    const report = await review(cwd);
     const paths = reportedPaths(report);
 
     expect(paths).toEqual(["copy.ts", "source.ts"]);
@@ -134,7 +134,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     await runGit(cwd, ["mv", "beta.ts", "alpha.ts"]);
     await runGit(cwd, ["mv", "temp.ts", "beta.ts"]);
 
-    const report = await review(cwd, ["--staged"]);
+    const report = await review(cwd);
     const paths = reportedPaths(report);
 
     expect(occurrences(paths, "alpha.ts")).toBe(1);

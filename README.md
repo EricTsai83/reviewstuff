@@ -61,6 +61,17 @@ reason/count metadata. This is a best-effort safeguard for obvious secrets, not
 a guarantee that arbitrary sensitive data cannot leave the machine; review
 diffs and configuration before enabling a cloud transport.
 
+## Review scope
+
+`reviewstuff review` reviews every change since `HEAD`: staged and unstaged
+edits and untracked files. `reviewstuff review --base <ref>` reviews every change
+since the merge base of `<ref>` and `HEAD`, through the working tree, so it also
+covers the branch's commits. An AI loop that commits between rounds should use
+`--base main` so earlier rounds' work stays in scope. reviewstuff never fetches;
+an unknown ref, or a branch with no shared history, fails with exit code 2
+instead of falling back to another range. The report's `scope` records the
+resolved `mergeBase` and `head` so the range can be reproduced.
+
 ## Exit codes
 
 AI pipelines and CI can branch on `reviewstuff review` without parsing output:
@@ -80,7 +91,7 @@ non-zero code. `--dry-run-request` exits 0 when the preview is produced.
 
 ## JSON report
 
-`review --json` prints one `ReviewReportV8` document. The fields a pipeline
+`review --json` prints one `ReviewReportV9` document. The fields a pipeline
 branches on are:
 
 - `verdict`: `no-issues`, `issues-found`, or `incomplete`. `incomplete` means a
@@ -106,7 +117,7 @@ a field does.
 
 Use `reviewstuff review --dry-run-request` to inspect the normalized request
 without invoking the selected engine. Add `--json`
-to emit only that `ReviewRequestV1` JSON document, which makes it suitable for
+to emit only that `ReviewRequestV2` JSON document, which makes it suitable for
 machine inspection. The preview is the exact redacted, budget-selected request
 passed to `ReviewEngine`; request-budget token counts are estimates, and a
 provider adapter may add a provider-specific envelope that is outside this

@@ -5,8 +5,8 @@ import {
   PositiveIntegerSchema,
 } from "../shared/schema-primitives";
 
+/** Where the new side of a file's patch comes from. */
 export const ReviewFileSourceSchema = Schema.Literals([
-  "staged",
   "working-tree",
   "untracked",
 ]);

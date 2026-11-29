@@ -75,8 +75,8 @@ export const ReviewCountsSchema = Schema.Struct({
  * The machine contract an AI factory branches on. Adding an optional key does
  * not change `schemaVersion`; changing or removing a field does.
  */
-export const ReviewReportV8Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(8),
+export const ReviewReportV9Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(9),
   verdict: ReviewVerdictSchema,
   tier: ReviewTierSchema,
   /** Whether the result may be used as evidence that the work is done. */
@@ -96,8 +96,8 @@ export const ReviewReportV8Schema = Schema.Struct({
 
 export type ReviewVerdict = typeof ReviewVerdictSchema.Type;
 export type ReviewCounts = typeof ReviewCountsSchema.Type;
-export type ReviewReportV8 = typeof ReviewReportV8Schema.Type;
-export type ReviewReport = ReviewReportV8;
+export type ReviewReportV9 = typeof ReviewReportV9Schema.Type;
+export type ReviewReport = ReviewReportV9;
 
 export const isCoverageComplete = (
   files: ReadonlyArray<ReviewFileCoverage>,
@@ -139,7 +139,7 @@ const invalidReviewReport = (reason: string): never => {
   throw new Error(`Invalid review report: ${reason}`);
 };
 
-const validateReportContents = (report: ReviewReportV8): ReviewReportV8 => {
+const validateReportContents = (report: ReviewReportV9): ReviewReportV9 => {
   const coverageComplete = isCoverageComplete(report.coverage.files);
   if (report.coverage.complete !== coverageComplete) {
     return invalidReviewReport("coverage completeness does not match file statuses");
@@ -227,7 +227,7 @@ const validateReportContents = (report: ReviewReportV8): ReviewReportV8 => {
   return report;
 };
 
-const validateRedactionSummary = (report: ReviewReportV8): ReviewReportV8 => {
+const validateRedactionSummary = (report: ReviewReportV9): ReviewReportV9 => {
   validateReviewRedactionSummary(
     report.redaction,
     (reason) => invalidReviewReport(`redaction summary ${reason}`),
@@ -236,10 +236,10 @@ const validateRedactionSummary = (report: ReviewReportV8): ReviewReportV8 => {
   return report;
 };
 
-export const decodeReviewReportV8 = (input: unknown): ReviewReportV8 =>
+export const decodeReviewReportV9 = (input: unknown): ReviewReportV9 =>
   validateRedactionSummary(
     validateReportContents(
-      Schema.decodeUnknownSync(ReviewReportV8Schema)(input, {
+      Schema.decodeUnknownSync(ReviewReportV9Schema)(input, {
         onExcessProperty: "error",
       }),
     ),

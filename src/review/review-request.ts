@@ -3,7 +3,7 @@ import { ReviewFileSourceSchema } from "../domain/review-file";
 import { type ReviewScope, ReviewScopeSchema } from "../domain/scope";
 import { NonEmptyStringSchema } from "../shared/schema-primitives";
 
-const ReviewRequestFileV1Schema = Schema.Struct({
+const ReviewRequestFileV2Schema = Schema.Struct({
   path: NonEmptyStringSchema,
   source: ReviewFileSourceSchema,
   patch: Schema.String,
@@ -12,8 +12,8 @@ const ReviewRequestFileV1Schema = Schema.Struct({
 // Execution knobs such as concurrency and timeout are deliberately not part
 // of this contract: the request carries only what a review engine needs to
 // produce findings, so the serialized payload equals what budgeting measured.
-export const ReviewRequestV1Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(1),
+export const ReviewRequestV2Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(2),
   systemInstructions: NonEmptyStringSchema,
   prompt: NonEmptyStringSchema,
   context: Schema.Struct({
@@ -21,24 +21,24 @@ export const ReviewRequestV1Schema = Schema.Struct({
     repository: Schema.Struct({
       scope: ReviewScopeSchema,
     }),
-    files: Schema.Array(ReviewRequestFileV1Schema),
+    files: Schema.Array(ReviewRequestFileV2Schema),
   }),
   options: Schema.Struct({
     model: NonEmptyStringSchema,
   }),
 });
 
-export type ReviewRequestV1 = typeof ReviewRequestV1Schema.Type;
-export type ReviewRequestFileV1 = typeof ReviewRequestFileV1Schema.Type;
+export type ReviewRequestV2 = typeof ReviewRequestV2Schema.Type;
+export type ReviewRequestFileV2 = typeof ReviewRequestFileV2Schema.Type;
 
-export interface BuildReviewRequestV1Input {
+export interface BuildReviewRequestV2Input {
   readonly repository: {
     readonly scope: ReviewScope;
   };
   readonly config: {
     readonly model: string;
   };
-  readonly files: ReadonlyArray<ReviewRequestFileV1>;
+  readonly files: ReadonlyArray<ReviewRequestFileV2>;
 }
 
 export const reviewSystemInstructions = [
@@ -53,16 +53,16 @@ export const reviewSystemInstructions = [
 
 export const reviewPrompt = "Review the supplied repository changes.";
 
-export const decodeReviewRequestV1 = (input: unknown): ReviewRequestV1 =>
-  Schema.decodeUnknownSync(ReviewRequestV1Schema)(input, {
+export const decodeReviewRequestV2 = (input: unknown): ReviewRequestV2 =>
+  Schema.decodeUnknownSync(ReviewRequestV2Schema)(input, {
     onExcessProperty: "error",
   });
 
-export const buildReviewRequestV1 = (
-  input: BuildReviewRequestV1Input,
-): ReviewRequestV1 =>
-  decodeReviewRequestV1({
-    schemaVersion: 1,
+export const buildReviewRequestV2 = (
+  input: BuildReviewRequestV2Input,
+): ReviewRequestV2 =>
+  decodeReviewRequestV2({
+    schemaVersion: 2,
     systemInstructions: reviewSystemInstructions,
     prompt: reviewPrompt,
     context: {

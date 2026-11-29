@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import type { ReviewCandidateFinding } from "../domain/finding";
-import type { ReviewRequestV1 } from "../review/review-request";
+import type { ReviewRequestV2 } from "../review/review-request";
 import * as CommandRunner from "../platform/command-runner";
 import * as ScratchDirectory from "../platform/scratch-directory";
 import {
@@ -65,7 +65,7 @@ export const codexCliArguments = (
  * The exact text sent on stdin: the system instructions followed by the same
  * prompt and context JSON that `--dry-run-request` previews.
  */
-export const buildCodexPrompt = (request: ReviewRequestV1): string =>
+export const buildCodexPrompt = (request: ReviewRequestV2): string =>
   [
     request.systemInstructions,
     "",
@@ -114,7 +114,7 @@ const review = (
   runner: CommandRunner.Service,
   scratch: ScratchDirectory.Service,
   model: string,
-  request: ReviewRequestV1,
+  request: ReviewRequestV2,
   execution: ReviewEngineExecution,
 ): Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError> =>
   scratch.use((directory) =>

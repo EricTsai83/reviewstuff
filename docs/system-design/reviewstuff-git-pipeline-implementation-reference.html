@@ -324,12 +324,12 @@
 
       <section id="architecture">
         <h2>2. 架構與資料契約</h2>
-        <p>唯一的公開 service 操作是 <code>GitService.readDiff(scope)</code>。它協調 repository 檢查、變更列舉、輸出解析與 patch 收集，最後只回傳一種穩定資料結構。</p>
+        <p>公開的 service 操作是 <code>GitService.resolveScope(selection)</code> 與 <code>GitService.readDiff(scope)</code>。前者把 <code>--base</code> 解析成固定的 merge base 與 <code>HEAD</code> object ID；後者協調 repository 檢查、變更列舉、輸出解析與 patch 收集，最後只回傳一種穩定資料結構。</p>
 
         <pre class="language-typescript"><span class="label">TypeScript</span><code><span class="k">export</span> interface <span class="t">GitTextFile</span> <span class="o">{</span>
   readonly kind<span class="o">:</span> <span class="s">"text"</span><span class="o">;</span>
   readonly path<span class="o">:</span> string<span class="o">;</span>
-  readonly source<span class="o">:</span> <span class="s">"staged"</span> <span class="o">|</span> <span class="s">"working-tree"</span> <span class="o">|</span> <span class="s">"untracked"</span><span class="o">;</span>
+  readonly source<span class="o">:</span> <span class="s">"working-tree"</span> <span class="o">|</span> <span class="s">"untracked"</span><span class="o">;</span>
   readonly patch<span class="o">:</span> string<span class="o">;</span>
   readonly fileHeader<span class="o">:</span> string<span class="o">;</span>
   readonly hunks<span class="o">:</span> <span class="t">ReadonlyArray</span><span class="o">&lt;</span><span class="t">GitDiffHunk</span><span class="o">&gt;</span><span class="o">;</span>
@@ -338,7 +338,7 @@
 <span class="k">export</span> interface <span class="t">GitBinaryFile</span> <span class="o">{</span>
   readonly kind<span class="o">:</span> <span class="s">"binary"</span><span class="o">;</span>
   readonly path<span class="o">:</span> string<span class="o">;</span>
-  readonly source<span class="o">:</span> <span class="s">"staged"</span> <span class="o">|</span> <span class="s">"working-tree"</span> <span class="o">|</span> <span class="s">"untracked"</span><span class="o">;</span>
+  readonly source<span class="o">:</span> <span class="s">"working-tree"</span> <span class="o">|</span> <span class="s">"untracked"</span><span class="o">;</span>
 <span class="o">}</span>
 
 <span class="k">export</span> interface <span class="t">GitDiff</span> <span class="o">{</span>
@@ -406,39 +406,36 @@
 
       <section id="scopes">
         <h2>3. 兩種 review scope</h2>
-        <p><code>readDiff</code> 一開始都會確認目前位於可用的 working tree、解析 repository root，並列出 staged changes。之後才依 scope 分流。</p>
+        <p>兩種 scope 都比較到目前的 working tree（含 staged、unstaged 與 untracked），差別只在 tracked 變更的舊側。<code>readDiff</code> 一開始會確認目前位於可用的 working tree、解析 repository root，並列出 staged 與 unstaged changes，只用來偵測 unmerged paths。</p>
 
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Scope</th><th>納入的變更</th><th>主要比較方式</th></tr>
+              <tr><th>Scope</th><th>舊側</th><th>納入的變更</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>staged</code></td><td>只有 index 中已 staged 的變更</td><td><code>git diff --cached</code></td></tr>
-              <tr><td><code>working-tree</code></td><td>staged + unstaged tracked + untracked</td><td>tracked 相對 <code>HEAD</code>；untracked 相對 <code>/dev/null</code></td></tr>
+              <tr><td><code>uncommitted</code>（預設）</td><td><code>HEAD</code>；尚無 commit 時用 empty tree</td><td>所有未提交的變更</td></tr>
+              <tr><td><code>branch</code>（<code>--base &lt;ref&gt;</code>）</td><td><code>git merge-base &lt;ref&gt; HEAD</code></td><td>branch 上的 commit 加上所有未提交的變更</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Staged flow</h3>
+        <h3>解析 branch scope</h3>
         <ol>
-          <li>以 <code>git diff --cached --name-status -z</code> 列出 index 變更。</li>
-          <li>若狀態包含 <code>U</code>，在讀取任何 patch 前失敗。</li>
-          <li>逐檔以 <code>git diff --cached</code> 取得 patch。</li>
+          <li>以 <code>git rev-parse --verify --quiet --end-of-options &lt;ref&gt;^{commit}</code> 驗證 base；開頭是 <code>-</code> 的 ref 直接視為不存在。找不到時回 <code>GitBaseRefNotFoundError</code>，不會自動 fetch。</li>
+          <li>同樣驗證 <code>HEAD</code>；尚無 commit 時回 <code>GitMergeBaseUnavailableError</code>（<code>no-head-commit</code>）。</li>
+          <li><code>git merge-base</code> 只解析一次；沒有共同祖先時回 <code>GitMergeBaseUnavailableError</code>（<code>no-common-ancestor</code>），不退回其他範圍。</li>
+          <li>report 的 <code>scope</code> 記錄 <code>baseRef</code>、<code>mergeBase</code> 與 <code>head</code>，可重現當次範圍。</li>
         </ol>
 
-        <h3>Working-tree flow</h3>
+        <h3>收集 patch</h3>
         <ol>
           <li>列出 staged 與 unstaged changes，先確認兩邊都沒有 unmerged paths。</li>
           <li>用 <code>git ls-files --others --exclude-standard -z</code> 列出 untracked files。</li>
-          <li>解析 <code>HEAD</code>；若尚無 commit，改用 repository-format-specific empty tree。</li>
-          <li>從 review base 到目前 working tree 重新列出 tracked changes，因此同一路徑只會有一份完整差異。</li>
+          <li>決定舊側：<code>branch</code> 用已解析的 merge base；<code>uncommitted</code> 用 <code>HEAD</code>，尚無 commit 時用 empty tree。</li>
+          <li>從舊側到目前 working tree 重新列出 tracked changes，因此同一路徑只會有一份完整差異，即使它同時在 commit 與 working tree 中被修改。</li>
           <li>tracked 與 untracked 兩組工作並行收集，最後合併結果。</li>
         </ol>
-
-        <div class="callout warning">
-          <p><strong>容易誤解的命名：</strong><code>working-tree</code> 不是「只看 unstaged」。它代表目前工作目錄的完整未提交狀態，所以也包含 staged 與 untracked。</p>
-        </div>
 
         <h3>尚未有第一個 commit</h3>
         <p>如果 <code>HEAD^{commit}</code> 不存在，系統會執行 <code>git hash-object -t tree /dev/null</code> 取得該 repository 格式對應的 empty-tree object ID，再以它作為 tracked files 的比較基準。這避免 hardcode SHA-1 hash，也讓 SHA-256 repository 保持相容。</p>

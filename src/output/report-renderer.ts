@@ -1,5 +1,5 @@
 import type { ReviewFileCoverage } from "../domain/review-file";
-import type { ReviewReportV8 } from "../domain/report";
+import type { ReviewReportV9 } from "../domain/report";
 
 const terminalControlCharacter = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
 /**
@@ -50,7 +50,7 @@ const renderTruncatedFile = (
 ): string =>
   `- ${escapeTerminalText(file.path)} [${escapeTerminalText(file.source)}] — ${file.selectedHunks} of ${file.totalHunks} hunks selected (request budget)`;
 
-const renderRedaction = (report: ReviewReportV8): ReadonlyArray<string> => {
+const renderRedaction = (report: ReviewReportV9): ReadonlyArray<string> => {
   if (report.redaction.totalRedactions === 0) {
     return [];
   }
@@ -64,14 +64,14 @@ const renderRedaction = (report: ReviewReportV8): ReadonlyArray<string> => {
   ];
 };
 
-const renderBudget = (report: ReviewReportV8): string =>
+const renderBudget = (report: ReviewReportV9): string =>
   `Request budget: ${report.budget.totalReservedTokens} of ${report.budget.maxTokens} tokens reserved (${report.budget.selectedRequestTokens} selected request, ${report.budget.fixedRequestOverheadTokens} fixed overhead, ${report.budget.outputReserveTokens} output reserve).`;
 
-export const renderJsonReport = (report: ReviewReportV8): string =>
+export const renderJsonReport = (report: ReviewReportV9): string =>
   escapeJsonText(JSON.stringify(report, undefined, 2));
 
 const renderFinding = (
-  finding: ReviewReportV8["findings"][number],
+  finding: ReviewReportV9["findings"][number],
 ): ReadonlyArray<string> => {
   const lines = finding.startLine === finding.endLine
     ? `${finding.startLine}`
@@ -83,7 +83,7 @@ const renderFinding = (
   ];
 };
 
-const renderFindingSummary = (report: ReviewReportV8, reviewedFiles: number) => {
+const renderFindingSummary = (report: ReviewReportV9, reviewedFiles: number) => {
   if (report.findings.length === 0) {
     return `Reviewed ${reviewedFiles} changed file(s). No findings.`;
   }
@@ -92,7 +92,7 @@ const renderFindingSummary = (report: ReviewReportV8, reviewedFiles: number) => 
   return `Found ${report.findings.length} finding(s) in ${reviewedFiles} reviewed file(s): ${important} important, ${nit} nit, ${preExisting} pre-existing.`;
 };
 
-const renderDropped = (report: ReviewReportV8): ReadonlyArray<string> =>
+const renderDropped = (report: ReviewReportV9): ReadonlyArray<string> =>
   report.dropped.length === 0 ? [] : [
     "",
     `Dropped ${report.dropped.length} candidate finding(s):`,
@@ -101,10 +101,23 @@ const renderDropped = (report: ReviewReportV8): ReadonlyArray<string> =>
     ),
   ];
 
-export const renderTerminalReport = (report: ReviewReportV8): string => {
+/** Only a branch review names its range; an uncommitted review is the default. */
+const renderScope = (report: ReviewReportV9): ReadonlyArray<string> =>
+  report.scope.kind === "branch"
+    ? [
+      `Scope: changes since the merge base ${report.scope.mergeBase.slice(0, 12)} with ${escapeTerminalText(report.scope.baseRef)}, through the working tree.`,
+    ]
+    : [];
+
+export const renderTerminalReport = (report: ReviewReportV9): string => {
   const files = report.coverage.files;
   if (files.length === 0) {
-    return ["No changes to review.", "", renderBudget(report)].join("\n");
+    return [
+      "No changes to review.",
+      ...renderScope(report),
+      "",
+      renderBudget(report),
+    ].join("\n");
   }
 
   const reviewedFiles = files.filter((file) => file.status === "reviewed").length;
@@ -125,6 +138,7 @@ export const renderTerminalReport = (report: ReviewReportV8): string => {
     ...report.findings.flatMap(renderFinding),
     ...(report.findings.length === 0 ? [] : [""]),
     renderFindingSummary(report, reviewedFiles),
+    ...renderScope(report),
     ...renderDropped(report),
     "",
     ...(report.coverage.complete ? [] : [

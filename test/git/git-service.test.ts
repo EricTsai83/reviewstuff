@@ -28,6 +28,7 @@ import {
   layer as commandRunnerLayer,
 } from "../../src/platform/command-runner";
 import { reportSummary } from "../e2e/cli-harness";
+import { type ReviewScope, uncommittedScope } from "../../src/domain/scope";
 import { gitResult, makeGitRunnerFixture } from "./git-runner-fixture";
 
 const detectRepository = ["rev-parse", "--is-inside-work-tree"] as const;
@@ -70,7 +71,7 @@ const provideGit = (runner: Service) =>
 
 const readDiff = (
   runner: Service,
-  scope: "staged" | "working-tree",
+  scope: ReviewScope = uncommittedScope,
 ) =>
   GitService.pipe(
     Effect.flatMap((git) =>
@@ -200,7 +201,7 @@ describe("GitService orchestration", () => {
       gitResult("", 128, "fatal: not a git repository"),
     );
 
-    const error = await readDiff(fixture.runner, "working-tree").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -232,7 +233,7 @@ describe("GitService orchestration", () => {
     const fixture = makeGitRunnerFixture();
     fixture.expectGit(detectRepository, gitResult("false\n"));
 
-    const error = await readDiff(fixture.runner, "staged").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -246,7 +247,7 @@ describe("GitService orchestration", () => {
     const stdout = "錯誤\n";
     fixture.expectGit(detectRepository, gitResult(stdout));
 
-    const error = await readDiff(fixture.runner, "staged").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -270,7 +271,7 @@ describe("GitService orchestration", () => {
       ),
     );
 
-    const error = await readDiff(fixture.runner, "staged").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -281,32 +282,6 @@ describe("GitService orchestration", () => {
     }
     expect(error.operation).toBe("detect git repository");
     expect(error.failure).toBe("unsafe-repository");
-    fixture.verify();
-  });
-
-  test("collects only the staged flow for staged scope", async () => {
-    const fixture = makeGitRunnerFixture();
-    expectRepositoryPrelude(fixture, "A\0staged.ts\0");
-    fixture.expectGit(
-      (args) =>
-        args[0] === "diff" &&
-        args.includes("--cached") &&
-        args.includes("staged.ts"),
-      gitResult(addedPatch("staged.ts")),
-      "staged patch",
-    );
-
-    const diff = await readDiff(fixture.runner, "staged").pipe(
-      Effect.runPromise,
-    );
-
-    expect(diff.files[0]).toMatchObject({
-      kind: "text",
-      path: "staged.ts",
-      source: "staged",
-      status: "A",
-      hunks: [{ oldLineCount: 0, newLineCount: 1 }],
-    });
     fixture.verify();
   });
 
@@ -341,7 +316,7 @@ describe("GitService orchestration", () => {
       "untracked patch",
     );
 
-    const diff = await readDiff(fixture.runner, "working-tree").pipe(
+    const diff = await readDiff(fixture.runner).pipe(
       Effect.runPromise,
     );
 
@@ -385,7 +360,7 @@ describe("GitService orchestration", () => {
       "initial tracked patch",
     );
 
-    const diff = await readDiff(fixture.runner, "working-tree").pipe(
+    const diff = await readDiff(fixture.runner).pipe(
       Effect.runPromise,
     );
 
@@ -410,7 +385,7 @@ describe("GitService orchestration", () => {
       "tracked patch",
     );
 
-    await readDiff(fixture.runner, "working-tree").pipe(Effect.runPromise);
+    await readDiff(fixture.runner).pipe(Effect.runPromise);
 
     // Whole-tree scans run copy detection or walk the working tree, so they get
     // the diff budget; short metadata commands must stay on the 10s budget.
@@ -443,7 +418,7 @@ describe("GitService orchestration", () => {
     expectRepositoryPrelude(fixture, "U\0z.ts\0");
     fixture.expectGit(listUnstaged, gitResult("U\0b.ts\0U\0z.ts\0"));
 
-    const error = await readDiff(fixture.runner, "working-tree").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -463,7 +438,7 @@ describe("GitService orchestration", () => {
     // per-path deduplication must not drop the unmerged entry.
     fixture.expectGit(listUnstaged, gitResult("M\0c.ts\0U\0c.ts\0"));
 
-    const error = await readDiff(fixture.runner, "working-tree").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -484,7 +459,7 @@ describe("GitService orchestration", () => {
     });
     fixture.expectGit(detectRepository, runnerError);
 
-    const error = await readDiff(fixture.runner, "working-tree").pipe(
+    const error = await readDiff(fixture.runner).pipe(
       Effect.flip,
       Effect.runPromise,
     );
@@ -563,7 +538,7 @@ describe("GitService temporary repository integration", () => {
           workingDirectory: request.workingDirectory ?? repository,
         }),
     };
-    const diff = await readDiff(repositoryRunner, "staged").pipe(
+    const diff = await readDiff(repositoryRunner).pipe(
       Effect.runPromise,
     );
 
@@ -572,7 +547,7 @@ describe("GitService temporary repository integration", () => {
       path: "copy.ts",
       previousPath: "original.ts",
       score: 100,
-      source: "staged",
+      source: "working-tree",
       status: "C",
       patch: [
         "diff --git a/original.ts b/copy.ts",
@@ -592,7 +567,7 @@ describe("GitService temporary repository integration", () => {
     }]);
   });
 
-  test("blocks staged review when the repository has merge conflicts", async () => {
+  test("blocks review when the repository has merge conflicts", async () => {
     const repository = await FileSystem.FileSystem.pipe(
       Effect.flatMap((fileSystem) =>
         fileSystem.makeTempDirectory({ prefix: "reviewstuff-git-conflict-" })
@@ -628,7 +603,7 @@ describe("GitService temporary repository integration", () => {
       Effect.flatMap((runner) =>
         runner.run({
           program: process.execPath,
-          args: [cliSourcePath, "review", "--engine", "fake", "--staged"],
+          args: [cliSourcePath, "review", "--engine", "fake"],
           workingDirectory: repository,
           timeout: 10_000,
           maxOutputBytes: 4 * 1024 * 1024,

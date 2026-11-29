@@ -3,10 +3,10 @@ import {
   renderJsonRequestPreview,
   renderTerminalRequestPreview,
 } from "../../src/output/request-preview-renderer";
-import { buildReviewRequestV1 } from "../../src/review/review-request";
+import { buildReviewRequestV2 } from "../../src/review/review-request";
 
-const request = buildReviewRequestV1({
-  repository: { scope: "working-tree" },
+const request = buildReviewRequestV2({
+  repository: { scope: { kind: "uncommitted" } },
   config: { model: "fake-reviewer-v1" },
   files: [{
     path: "src/unsafe\u001b[31m.ts",
@@ -28,7 +28,7 @@ test("terminal preview explains the normalized/provider boundary safely", () => 
 
   expect(output).toContain("Normalized review request preview (not sent):");
   expect(output).toContain(
-    "exact redacted, budget-selected ReviewRequestV1 passed to the review engine",
+    "exact redacted, budget-selected ReviewRequestV2 passed to the review engine",
   );
   expect(output).toContain(
     "provider-specific envelope that is not shown here",

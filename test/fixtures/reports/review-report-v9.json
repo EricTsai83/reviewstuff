@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "verdict": "incomplete",
   "tier": "standard",
   "final": true,
@@ -49,7 +49,12 @@
       "detail": "The quoted code does not appear in the reviewed diff."
     }
   ],
-  "scope": "working-tree",
+  "scope": {
+    "kind": "branch",
+    "baseRef": "main",
+    "mergeBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
   "privacy": {
     "mode": "cloud-allowed",
     "transport": "cloud",

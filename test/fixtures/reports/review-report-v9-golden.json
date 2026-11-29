@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "verdict": "issues-found",
   "tier": "standard",
   "final": true,
@@ -28,7 +28,9 @@
     }
   ],
   "dropped": [],
-  "scope": "working-tree",
+  "scope": {
+    "kind": "uncommitted"
+  },
   "privacy": {
     "mode": "local-only",
     "transport": "local",

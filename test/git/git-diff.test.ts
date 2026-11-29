@@ -59,7 +59,7 @@ describe("Git diff patch collection", () => {
     const collection = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("file.ts")],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
@@ -67,7 +67,7 @@ describe("Git diff patch collection", () => {
       {
         kind: "text",
         path: "file.ts",
-        source: "staged",
+        source: "working-tree",
         status: "M",
         patch,
         fileHeader: [
@@ -293,14 +293,14 @@ describe("Git diff patch collection", () => {
     const collection = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("wanted.ts")],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
     expect(collection.files).toEqual([{
       kind: "unsupported",
       path: "wanted.ts",
-      source: "staged",
+      source: "working-tree",
       status: "M",
     }]);
     fixture.verify();
@@ -339,7 +339,7 @@ describe("Git diff patch collection", () => {
         score: 100,
         previousPath: "src.txt",
       }],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
@@ -348,7 +348,7 @@ describe("Git diff patch collection", () => {
       path: "copy.txt",
       previousPath: "src.txt",
       score: 100,
-      source: "staged",
+      source: "working-tree",
       status: "C",
       patch: copyRecord,
       fileHeader: copyRecord,
@@ -373,7 +373,7 @@ describe("Git diff patch collection", () => {
         status: "R",
         previousPath: "missing.ts",
       }],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
@@ -381,7 +381,7 @@ describe("Git diff patch collection", () => {
       kind: "unsupported",
       path: "wanted.ts",
       previousPath: "missing.ts",
-      source: "staged",
+      source: "working-tree",
       status: "R",
     }]);
     fixture.verify();
@@ -405,7 +405,7 @@ describe("Git diff patch collection", () => {
         score: 80,
         previousPath: "old.dat",
       }],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
@@ -415,7 +415,7 @@ describe("Git diff patch collection", () => {
         path: "image.dat",
         previousPath: "old.dat",
         score: 80,
-        source: "staged",
+        source: "working-tree",
         status: "R",
       },
     ]);
@@ -471,7 +471,7 @@ describe("Git diff patch collection", () => {
     const error = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("file.ts")],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.flip, Effect.runPromise);
 
@@ -501,14 +501,14 @@ describe("Git diff patch collection", () => {
     const collection = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("huge.ts"), target("small.ts")],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 
     expect(collection.files[0]).toEqual({
       kind: "oversized",
       path: "huge.ts",
-      source: "staged",
+      source: "working-tree",
       status: "M",
       limitBytes: gitPatchMaxOutputBytes,
     });
@@ -532,7 +532,7 @@ describe("Git diff patch collection", () => {
     const error = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("file.ts")],
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.flip, Effect.runPromise);
 
@@ -661,7 +661,7 @@ describe("Git diff patch collection", () => {
         pathspecs: [path],
         status: "A" as const,
       })),
-      source: "staged",
+      source: "working-tree",
       repositoryRoot,
     }).pipe(Effect.runPromise);
 

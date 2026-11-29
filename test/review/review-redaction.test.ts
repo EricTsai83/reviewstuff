@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import {
-  decodeRedactedReviewRequestV1,
-  redactReviewRequestV1,
+  decodeRedactedReviewRequestV2,
+  redactReviewRequestV2,
   reviewRedactionTokens,
   type ReviewRedactionReason,
 } from "../../src/review/review-redaction";
 import {
-  buildReviewRequestV1,
-  decodeReviewRequestV1,
+  buildReviewRequestV2,
+  decodeReviewRequestV2,
 } from "../../src/review/review-request";
 
 interface RedactionFixture {
@@ -26,7 +26,7 @@ const readFixture = async (): Promise<RedactionFixture> =>
 const lineBreakCount = (value: string): number =>
   value.match(/\r\n|\r|\n/gu)?.length ?? 0;
 
-test("redactReviewRequestV1 sanitizes every request string leaf", async () => {
+test("redactReviewRequestV2 sanitizes every request string leaf", async () => {
   const fixture = await readFixture();
   const [apiKey, privateKey, highEntropyToken, encryptedPrivateKey] =
     fixture.secrets;
@@ -43,9 +43,9 @@ test("redactReviewRequestV1 sanitizes every request string leaf", async () => {
     ...encryptedPrivateKey.value.split("\n"),
   ].map((line) => `+${line}`);
 
-  const request = decodeReviewRequestV1({
-    ...buildReviewRequestV1({
-      repository: { scope: "working-tree" },
+  const request = decodeReviewRequestV2({
+    ...buildReviewRequestV2({
+      repository: { scope: { kind: "uncommitted" } },
       config: { model: "fake-reviewer-v1" },
       files: [],
     }),
@@ -53,7 +53,7 @@ test("redactReviewRequestV1 sanitizes every request string leaf", async () => {
     prompt: `Prompt metadata ${apiKey.value}`,
     context: {
       contentType: "untrusted-repository-data",
-      repository: { scope: "working-tree" },
+      repository: { scope: { kind: "uncommitted" } },
       files: [{
         path: `src/${apiKey.value}.ts`,
         source: "working-tree",
@@ -68,7 +68,7 @@ test("redactReviewRequestV1 sanitizes every request string leaf", async () => {
     options: { model: highEntropyToken.value },
   });
 
-  const result = redactReviewRequestV1(request);
+  const result = redactReviewRequestV2(request);
   const serializedRequest = JSON.stringify(result.request);
 
   for (const secret of fixture.secrets) {
@@ -104,31 +104,31 @@ test("redactReviewRequestV1 sanitizes every request string leaf", async () => {
 
 test("redaction and replacement tokens are deterministic", async () => {
   const fixture = await readFixture();
-  const request = buildReviewRequestV1({
-    repository: { scope: "staged" },
+  const request = buildReviewRequestV2({
+    repository: { scope: { kind: "uncommitted" } },
     config: { model: "fake-reviewer-v1" },
     files: [{
       path: "src/example.ts",
-      source: "staged",
+      source: "working-tree",
       patch: fixture.secrets.map(({ value }) => `+${value}`).join("\n"),
     }],
   });
 
-  expect(redactReviewRequestV1(request)).toEqual(
-    redactReviewRequestV1(request),
+  expect(redactReviewRequestV2(request)).toEqual(
+    redactReviewRequestV2(request),
   );
 });
 
 test("bounded detectors preserve documented false positives", async () => {
   const fixture = await readFixture();
   const patch = fixture.falsePositives.map((value) => `+${value}`).join("\n");
-  const request = buildReviewRequestV1({
-    repository: { scope: "working-tree" },
+  const request = buildReviewRequestV2({
+    repository: { scope: { kind: "uncommitted" } },
     config: { model: "fake-reviewer-v1" },
     files: [{ path: "src/fixtures.ts", source: "working-tree", patch }],
   });
 
-  const result = redactReviewRequestV1(request);
+  const result = redactReviewRequestV2(request);
 
   expect(result.request.context.files[0]?.patch).toBe(patch);
   expect(result.redaction).toEqual({
@@ -156,8 +156,8 @@ test("only canonical subresource-integrity digests bypass redaction", () => {
 test("oversized opaque tokens are replaced without unbounded entropy work", () => {
   const oversizedToken =
     "Aa0_" + "bC1-dE2_fG3+hI4/jK5=".repeat(220);
-  const request = buildReviewRequestV1({
-    repository: { scope: "working-tree" },
+  const request = buildReviewRequestV2({
+    repository: { scope: { kind: "uncommitted" } },
     config: { model: "fake-reviewer-v1" },
     files: [{
       path: "src/oversized-token.ts",
@@ -166,7 +166,7 @@ test("oversized opaque tokens are replaced without unbounded entropy work", () =
     }],
   });
 
-  const result = redactReviewRequestV1(request);
+  const result = redactReviewRequestV2(request);
 
   expect(result.request.context.files[0]?.patch).toBe(
     `+${reviewRedactionTokens["high-entropy-token"]}`,
@@ -178,9 +178,9 @@ test("oversized opaque tokens are replaced without unbounded entropy work", () =
 });
 
 const redactPatch = (patch: string) =>
-  redactReviewRequestV1(
-    buildReviewRequestV1({
-      repository: { scope: "working-tree" },
+  redactReviewRequestV2(
+    buildReviewRequestV2({
+      repository: { scope: { kind: "uncommitted" } },
       config: { model: "fake-reviewer-v1" },
       files: [{ path: "src/secrets.ts", source: "working-tree", patch }],
     }),
@@ -306,16 +306,16 @@ test("redacts a CRLF private key block without changing line breaks", () => {
 });
 
 test("redacted request decoding rejects inconsistent or unsafe summaries", () => {
-  const result = redactReviewRequestV1(
-    buildReviewRequestV1({
-      repository: { scope: "working-tree" },
+  const result = redactReviewRequestV2(
+    buildReviewRequestV2({
+      repository: { scope: { kind: "uncommitted" } },
       config: { model: "fake-reviewer-v1" },
       files: [],
     }),
   );
 
   expect(() =>
-    decodeRedactedReviewRequestV1({
+    decodeRedactedReviewRequestV2({
       ...result,
       redaction: {
         schemaVersion: 1,
@@ -325,7 +325,7 @@ test("redacted request decoding rejects inconsistent or unsafe summaries", () =>
     })
   ).toThrow("total does not match reasons");
   expect(() =>
-    decodeRedactedReviewRequestV1({
+    decodeRedactedReviewRequestV2({
       ...result,
       redaction: {
         schemaVersion: 1,
@@ -338,7 +338,7 @@ test("redacted request decoding rejects inconsistent or unsafe summaries", () =>
     })
   ).toThrow("duplicate reason");
   expect(() =>
-    decodeRedactedReviewRequestV1({
+    decodeRedactedReviewRequestV2({
       ...result,
       redaction: {
         schemaVersion: 1,

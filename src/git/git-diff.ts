@@ -349,9 +349,7 @@ export const collectDiffPatches = Effect.fn("GitDiff.collectDiffPatches")(
         });
       }
 
-      const diffBaseArguments = source === "staged"
-        ? ["--cached"]
-        : [diffBase];
+      const diffBaseArguments = [diffBase];
 
       return readDiffPatch({
         runner,

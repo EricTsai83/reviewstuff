@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "src/partial.ts",
-      "source": "staged",
+      "source": "working-tree",
       "patch": "@@ -1 +1 @@\n-old\n+new\n"
     }
   ],
@@ -13,7 +13,7 @@
     "files": [
       {
         "path": "src/partial.ts",
-        "source": "staged",
+        "source": "working-tree",
         "status": "truncated",
         "reason": "request-budget",
         "selectedHunks": 1,

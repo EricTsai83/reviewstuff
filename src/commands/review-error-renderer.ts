@@ -101,6 +101,12 @@ export const renderReviewError = (error: RunReviewError): string =>
     },
     ReviewSelectionUnsupportedError: (selectionError) =>
       `Unsupported review selection: engine=${escapeTerminalText(selectionError.engine ?? "<not set>")}, provider=${escapeTerminalText(selectionError.provider ?? "<not set>")}, model=${escapeTerminalText(selectionError.model ?? "<not set>")}. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}.`,
+    GitBaseRefNotFoundError: (baseError) =>
+      `The --base ref ${escapeTerminalText(baseError.ref)} does not name a commit in this repository. Check the branch name, or fetch it first (reviewstuff never fetches).`,
+    GitMergeBaseUnavailableError: (baseError) =>
+      baseError.reason === "no-head-commit"
+        ? `Cannot review against ${escapeTerminalText(baseError.ref)}: HEAD has no commit yet. Commit once, or review without --base.`
+        : `Cannot review against ${escapeTerminalText(baseError.ref)}: it shares no history with HEAD.`,
     ReviewEngineNotConfiguredError: (selectionError) =>
       `No review engine is configured. Set \`review.engine\` and \`review.model\` in .reviewstuff.yaml, or pass \`--engine\` and \`--model\`. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}. The fake engine is for tests only and must be selected explicitly with \`--engine fake\`.`,
     ReviewCloudPrivacyError: () =>

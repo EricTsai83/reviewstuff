@@ -24,13 +24,13 @@ import {
 } from "../domain/review-file";
 import {
   countFindings,
-  decodeReviewReportV8,
+  decodeReviewReportV9,
   deriveVerdict,
   isCoverageComplete,
-  type ReviewReportV8,
+  type ReviewReportV9,
 } from "../domain/report";
 import { type AnchoredFindings, anchorFindings } from "../review/finding-anchor";
-import type { ReviewScope } from "../domain/scope";
+import type { ReviewScope, ReviewScopeSelection } from "../domain/scope";
 import {
   ReviewEngineConfigurationError,
   type ReviewEngineError,
@@ -55,11 +55,11 @@ import {
 import type { ReviewRedactionSummaryV1 } from "../domain/redaction";
 import {
   redactReviewFileContents,
-  redactReviewRequestV1,
+  redactReviewRequestV2,
 } from "../review/review-redaction";
 import {
-  buildReviewRequestV1,
-  type ReviewRequestV1,
+  buildReviewRequestV2,
+  type ReviewRequestV2,
 } from "../review/review-request";
 
 export type { ReviewConfigOverrides } from "../config/config-service";
@@ -90,12 +90,13 @@ export type RunReviewError =
   | ReviewTimeoutError;
 
 export interface RunReviewInput {
-  readonly scope: ReviewScope;
+  /** Resolved by Git before any diff is read; see `ReviewScope`. */
+  readonly scope: ReviewScopeSelection;
   readonly repositoryPath?: string;
   readonly configOverrides?: ReviewConfigOverrides;
 }
 
-export type PreviewReviewRequestResult = ReviewRequestV1;
+export type PreviewReviewRequestResult = ReviewRequestV2;
 
 export const decideReviewPrivacy = (
   mode: ReviewPrivacyMode,
@@ -182,7 +183,7 @@ const requestEnvelopeTokens = (
   scope: ReviewScope,
   model: string,
 ): number => {
-  const emptyRequest = buildReviewRequestV1({
+  const emptyRequest = buildReviewRequestV2({
     repository: { scope },
     config: { model },
     files: [],
@@ -216,12 +217,12 @@ const buildReviewReport = (
   anchored: AnchoredFindings,
   privacy: ReviewAllowedPrivacyDecision,
   redaction: ReviewRedactionSummaryV1,
-): ReviewReportV8 => {
+): ReviewReportV9 => {
   const coverageFiles = buildCoverageFiles(diff, selection);
   const complete = isCoverageComplete(coverageFiles);
 
-  return decodeReviewReportV8({
-    schemaVersion: 8,
+  return decodeReviewReportV9({
+    schemaVersion: 9,
     verdict: deriveVerdict(complete, anchored.findings),
     tier: "standard",
     final: true,
@@ -245,7 +246,7 @@ const buildReviewReport = (
 
 interface PreparedReviewRequest {
   readonly diff: GitDiff;
-  readonly request: ReviewRequestV1;
+  readonly request: ReviewRequestV2;
   readonly selection: ReviewSelectionV1;
   readonly redaction: ReviewRedactionSummaryV1;
 }
@@ -255,6 +256,7 @@ interface ResolvedReview {
   readonly engine: ResolvedReviewEngine;
   readonly git: GitService["Service"];
   readonly repository: { readonly root: string };
+  readonly scope: ReviewScope;
   /**
    * Budget the engine may still spend, always strictly smaller than the outer
    * review deadline so a provider timeout surfaces as an engine error instead
@@ -297,8 +299,8 @@ const prepareReviewRequest = (
     });
     // The request tree pass stays the single outbound boundary: it also covers
     // paths and the prompt envelope, which selection does not touch.
-    const { request, redaction } = redactReviewRequestV1(
-      buildReviewRequestV1({
+    const { request, redaction } = redactReviewRequestV2(
+      buildReviewRequestV2({
         repository: { scope },
         config: { model: resolved.engine.model },
         files: selection.files,
@@ -315,7 +317,7 @@ const prepareReviewRequest = (
 
 const withResolvedReview = <Success, Error>(
   {
-    scope,
+    scope: scopeSelection,
     repositoryPath,
     configOverrides = {},
   }: RunReviewInput,
@@ -334,6 +336,7 @@ const withResolvedReview = <Success, Error>(
     const repository = yield* git.resolveRepository(repositoryPath);
     const config = yield* configService.load(repository, configOverrides);
     const engine = yield* engineRegistry.resolve(config);
+    const scope = yield* git.resolveScope(repository, scopeSelection);
     const startedAt = yield* Clock.monotonicTimeNanos;
     const remainingEngineBudget = Clock.monotonicTimeNanos.pipe(
       Effect.flatMap((now) => {
@@ -357,6 +360,7 @@ const withResolvedReview = <Success, Error>(
       engine,
       git,
       repository,
+      scope,
       remainingEngineBudget,
     }).pipe(
       Effect.timeoutOrElse({
@@ -379,7 +383,7 @@ export const previewReviewRequest = (
   GitService | ConfigService | ReviewEngineRegistry
 > =>
   withResolvedReview(input, (resolved) =>
-    prepareReviewRequest(resolved, input.scope).pipe(
+    prepareReviewRequest(resolved, resolved.scope).pipe(
       Effect.map(({ request }) => request),
     )
   );
@@ -391,7 +395,7 @@ export const previewReviewRequest = (
  * or without `--fail-on`.
  */
 export interface GatedReviewResult {
-  readonly report: ReviewReportV8;
+  readonly report: ReviewReportV9;
   readonly failOn?: ReviewFailOn;
   readonly decision: ReviewExitDecision;
 }
@@ -399,7 +403,7 @@ export interface GatedReviewResult {
 export const runReview = (
   input: RunReviewInput,
 ): Effect.Effect<
-  ReviewReportV8,
+  ReviewReportV9,
   RunReviewError,
   GitService | ConfigService | ReviewEngineRegistry
 > => runGatedReview(input).pipe(Effect.map(({ report }) => report));
@@ -424,7 +428,7 @@ export const runGatedReview = (
       const engine = yield* resolved.engine.acquire;
       const { diff, request, selection, redaction } = yield* prepareReviewRequest(
         resolved,
-        input.scope,
+        resolved.scope,
       );
       const candidates = selection.files.length > 0
         ? yield* engine.review(request, {
@@ -437,7 +441,7 @@ export const runGatedReview = (
 
       // Quotes are located in the exact redacted patches the engine saw.
       const report = buildReviewReport(
-        input.scope,
+        resolved.scope,
         diff,
         selection,
         anchorFindings(candidates, request.context.files),

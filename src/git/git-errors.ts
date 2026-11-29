@@ -95,7 +95,27 @@ export class GitUnmergedPathsError extends Data.TaggedError(
   readonly paths: ReadonlyArray<string>;
 }> {}
 
+/** The `--base` ref does not name a commit in the repository. */
+export class GitBaseRefNotFoundError extends Data.TaggedError(
+  "GitBaseRefNotFoundError",
+)<{
+  readonly ref: string;
+}> {}
+
+/**
+ * A branch review has no merge base: `HEAD` has no commit yet, or `HEAD` and
+ * the base share no history. It never falls back to another range.
+ */
+export class GitMergeBaseUnavailableError extends Data.TaggedError(
+  "GitMergeBaseUnavailableError",
+)<{
+  readonly ref: string;
+  readonly reason: "no-head-commit" | "no-common-ancestor";
+}> {}
+
 export type GitError =
+  | GitBaseRefNotFoundError
+  | GitMergeBaseUnavailableError
   | GitNotRepositoryError
   | GitRepositoryPathNotFoundError
   | GitWorkingTreeUnavailableError

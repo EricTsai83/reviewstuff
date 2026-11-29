@@ -1,6 +1,6 @@
 import type { FindingSeverity } from "../domain/finding";
 import type { ReviewFailOn } from "../domain/gate";
-import type { ReviewReportV8 } from "../domain/report";
+import type { ReviewReportV9 } from "../domain/report";
 import { isResourceSkip } from "../domain/review-file";
 
 /**
@@ -43,7 +43,7 @@ const gatedSeverities: Readonly<
 };
 
 export const decideReviewExit = (
-  report: ReviewReportV8,
+  report: ReviewReportV9,
   failOn: ReviewFailOn | undefined,
 ): ReviewExitDecision => {
   if (report.verdict === "incomplete") {

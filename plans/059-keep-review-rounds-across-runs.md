@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 020。 **Milestone:** M1 本機迴圈。 **Learning:** 以程式而不是模型保存迴圈狀態。
+**Depends on:** 無未完成的前置 plan；scope 以 `src/domain/scope.ts`（`uncommitted` 與 `branch`）為準。 **Milestone:** M1 本機迴圈。 **Learning:** 以程式而不是模型保存迴圈狀態。
 
 **問題：** agent 迴圈需要知道「這是第幾輪」「哪些問題是新的、哪些已經修好」「什麼時候該停」。這些記錄如果放在
 agent 的 context 裡，會被壓縮或在換 agent 時遺失（藍圖 §5.5「收斂」、情境文件 §3.11「沒人盯的 AI 工廠」）。
