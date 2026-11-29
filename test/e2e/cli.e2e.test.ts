@@ -47,7 +47,6 @@ describe("reviewstuff binary", () => {
     expect(stdout).toContain("USAGE");
     expect(stdout).toContain("SUBCOMMANDS");
     expect(stdout).toContain("review");
-    expect(stdout).toContain("doctor");
   });
 
   test("unknown command exits with a validation error", async () => {

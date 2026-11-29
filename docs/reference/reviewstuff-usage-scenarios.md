@@ -451,7 +451,7 @@ $ reviewstuff review --json --fail-on important
 | `reviewstuff ack` | 離開幾天後追上進度 |
 | `reviewstuff eval`、`eval add --from-fix`（dogfood 證明有用才出貨，見 §5「先用 prototype 驗證的情境」） | 被 bug 咬過之後、換模型或改規則之前 |
 | `reviewstuff review --dry-run-request` | 程式碼不能離開公司 |
-| `reviewstuff doctor`（已存在） | 第一次使用時排除設定問題 |
+| `reviewstuff doctor`（尚未實作，目前沒有對應的 plan） | 第一次使用時排除設定問題 |
 
 ### 4.2 三個檔位
 

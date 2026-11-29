@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Command } from "effect/cli";
 import packageJson from "../package.json";
-import { doctorCommand } from "./commands/doctor";
 import { reviewCommand } from "./commands/review";
 import * as ConfigService from "./config/config-service";
 import * as ReviewEngineRegistry from "./engines/review-engine-registry";
@@ -20,7 +19,7 @@ const AppLive = GitService.layer.pipe(
 
 const rootCommand = Command.make("reviewstuff").pipe(
   Command.withDescription("A code review CLI scaffold."),
-  Command.withSubcommands([reviewCommand, doctorCommand]),
+  Command.withSubcommands([reviewCommand]),
 );
 
 Command.run(rootCommand, { version: packageJson.version }).pipe(
