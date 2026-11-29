@@ -12,13 +12,12 @@ Each selected Git working-tree repository may contain one optional
 
 ```yaml
 review:
-  workload: standard
   privacy: cloud-allowed
   engine: openai
   model: gpt-5.5
   timeoutMs: 120000
   concurrency: 2
-  failOn: high
+  failOn: important
 ```
 
 An engine is required: without `review.engine` or `--engine`, `review` exits 2
@@ -33,15 +32,8 @@ comment-only files use defaults. Invalid YAML or unsupported fields fail
 closed. `reviewstuff.config.json`, `.reviewstuff.yml`, and other aliases are
 not loaded.
 
-Precedence is `CLI flags > repository configuration > workload/built-in
-defaults`.
-
-`workload` defaults to `standard`. Use `reviewstuff review --light` or
-`reviewstuff review --workload light` to reduce only the request context
-budget; engine, provider, model, timeout, concurrency, and finding criteria
-remain unchanged. An explicit `review.requestBudget` remains authoritative even
-when a CLI workload flag is present; reports show both the selected workload
-and the actual resolved budget.
+Precedence is `CLI flags > repository configuration > built-in defaults`.
+`review.requestBudget` replaces the default request budget of 128,000 tokens.
 
 `privacy` defaults to `local-only`. A cloud transport must be explicitly
 enabled with `--privacy cloud-allowed` or `review.privacy: cloud-allowed`
@@ -61,7 +53,7 @@ AI pipelines and CI can branch on `reviewstuff review` without parsing output:
 | Exit code | Meaning |
 | --- | --- |
 | `0` | The conclusion is trustworthy and no finding reaches the gate. |
-| `1` | The conclusion is trustworthy and at least one finding is at or above `--fail-on` (or `review.failOn`). |
+| `1` | The conclusion is trustworthy and at least one finding is at or above `--fail-on` (or `review.failOn`): `important`, or `nit` to include nits. A `pre-existing` finding never gates. |
 | `2` | There is no trustworthy conclusion: a changed file was not fully reviewed because of a resource limit (request budget, a diff over the size limit, or a diff that cannot be attributed to its file), the configuration is invalid or has no engine, the command failed, or it was used incorrectly. |
 
 Without `--fail-on`, findings never change the exit code, but an incomplete
@@ -70,6 +62,30 @@ a policy exclusion and does not make the review incomplete. The gate lives only
 in the exit code, so the `--json` report is identical with or without
 `--fail-on`; the terminal output ends with a `Result:` line explaining a
 non-zero code. `--dry-run-request` exits 0 when the preview is produced.
+
+## JSON report
+
+`review --json` prints one `ReviewReportV8` document. The fields a pipeline
+branches on are:
+
+- `verdict`: `no-issues`, `issues-found`, or `incomplete`. `incomplete` means a
+  changed file was left out for a resource limit and is never a pass.
+- `counts`: `important`, `nit`, `preExisting`, and `dismissed` findings.
+- `findings`: each has an `id` unique within the report, a `fingerprint` that
+  identifies the same problem across runs, a `severity`, a `title` and `body`,
+  and the `file`, `startLine`, `endLine`, and `snippet` it concerns.
+- `dropped`: candidate findings that were discarded, with a reason.
+- `tier`, `final`, `round`, and `roundLimitReached`: every review is currently
+  a final `standard` review in round 1.
+
+Engines quote the code they comment on instead of giving line numbers.
+reviewstuff locates the quote in the reviewed diff and computes the lines
+itself; a quote that is missing from the diff, or that matches more than one
+place, is moved to `dropped` with the reason `unanchored` instead of being
+reported at a guessed line.
+
+Adding an optional field does not change `schemaVersion`; changing or removing
+a field does.
 
 ## Request preview
 

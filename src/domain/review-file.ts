@@ -94,3 +94,19 @@ export const compareReviewFileIdentity = (
     : left.source > right.source
     ? 1
     : 0;
+
+/**
+ * A file left out because of a resource limit makes the conclusion
+ * untrustworthy. A binary file is a policy exclusion: it was never meant to be
+ * reviewed, so it does not.
+ */
+export const isResourceSkip = (file: ReviewFileCoverage): boolean => {
+  switch (file.status) {
+    case "reviewed":
+      return false;
+    case "truncated":
+      return true;
+    case "skipped":
+      return file.reason !== "binary";
+  }
+};

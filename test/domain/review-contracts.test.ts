@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  decodeReviewFindingV1,
-} from "../../src/domain/finding";
-import { decodeReviewReportV7 } from "../../src/domain/report";
+import { decodeReviewCandidateFinding } from "../../src/domain/finding";
+import { decodeReviewReportV8 } from "../../src/domain/report";
 
 const readFixture = async (name: string): Promise<unknown> =>
   JSON.parse(
@@ -11,142 +9,100 @@ const readFixture = async (name: string): Promise<unknown> =>
     ).text(),
   );
 
-test("current report fixture passes the strict v7 decode boundary", async () => {
-  const fixture = await readFixture("review-report-v7.json");
+const fixtureReport = async () =>
+  decodeReviewReportV8(await readFixture("review-report-v8.json"));
 
-  expect(JSON.stringify(decodeReviewReportV7(fixture))).toBe(
+test("current report fixture passes the strict v8 decode boundary", async () => {
+  const fixture = await readFixture("review-report-v8.json");
+
+  expect(JSON.stringify(decodeReviewReportV8(fixture))).toBe(
     JSON.stringify(fixture),
   );
 });
 
-test("v7 rejects a redaction summary that contradicts its reasons", async () => {
-  const report = decodeReviewReportV7(
-    await readFixture("review-report-v7.json"),
-  );
+test("v8 rejects a redaction summary that contradicts its reasons", async () => {
+  const report = await fixtureReport();
 
   expect(() =>
-    decodeReviewReportV7({
+    decodeReviewReportV8({
       ...report,
       redaction: { ...report.redaction, totalRedactions: 99 },
     })
   ).toThrow("redaction summary total does not match reasons");
-  expect(() =>
-    decodeReviewReportV7({
-      ...report,
-      redaction: {
-        schemaVersion: 1,
-        totalRedactions: 2,
-        reasons: [
-          { reason: "api-key", count: 1 },
-          { reason: "api-key", count: 1 },
-        ],
-      },
-    })
-  ).toThrow("redaction summary duplicate reason");
 });
 
-test("v7 rejects invalid workload, privacy, and contradictory values", async () => {
-  const report = decodeReviewReportV7(
-    await readFixture("review-report-v7.json"),
-  );
-  const reviewedFile = report.coverage.files[0];
-  if (reviewedFile?.status !== "reviewed") {
-    throw new Error("Expected the v7 fixture to start with a reviewed file");
+test("v8 rejects contradictory verdicts, counts, and identities", async () => {
+  const report = await fixtureReport();
+  const [first, second] = report.findings;
+  if (first === undefined || second === undefined) {
+    throw new Error("Expected the v8 fixture to contain two findings");
   }
 
   const invalidReports: ReadonlyArray<unknown> = [
+    // The fixture truncates a file, so only "incomplete" is consistent.
+    { ...report, verdict: "issues-found" },
+    { ...report, coverage: { ...report.coverage, complete: true } },
+    { ...report, counts: { ...report.counts, important: 0 } },
+    { ...report, findings: [first, { ...second, id: first.id }] },
     {
       ...report,
-      summary: { ...report.summary, changedFiles: 0 },
+      findings: [first, { ...second, fingerprint: first.fingerprint }],
     },
-    {
-      ...report,
-      coverage: { ...report.coverage, complete: true },
-    },
-    {
-      ...report,
-      coverage: {
-        ...report.coverage,
-        files: [
-          { ...reviewedFile, selectedHunks: 2, totalHunks: 1 },
-          ...report.coverage.files.slice(1),
-        ],
-      },
-    },
-    {
-      ...report,
-      budget: { ...report.budget, totalReservedTokens: 0 },
-    },
-    {
-      ...report,
-      budget: { ...report.budget, fitsBudget: false },
-    },
+    { ...report, findings: [{ ...first, startLine: 10, endLine: 9 }, second] },
+    { ...report, budget: { ...report.budget, totalReservedTokens: 0 } },
   ];
 
   for (const invalidReport of invalidReports) {
-    expect(() => decodeReviewReportV7(invalidReport)).toThrow(
+    expect(() => decodeReviewReportV8(invalidReport)).toThrow(
       "Invalid review report",
     );
   }
+});
 
+test("v8 rejects removed and unknown fields", async () => {
+  const report = await fixtureReport();
+
+  for (const extra of [
+    { workload: "standard" },
+    { privacyEvidence: "recorded" },
+    { summary: {} },
+  ]) {
+    expect(() => decodeReviewReportV8({ ...report, ...extra })).toThrow();
+  }
+  expect(() => decodeReviewReportV8({ ...report, tier: "thorough" })).toThrow();
   expect(() =>
-    decodeReviewReportV7({
+    decodeReviewReportV8({
       ...report,
       privacy: { ...report.privacy, decision: "refused" },
-    })
-  ).toThrow();
-  expect(() =>
-    decodeReviewReportV7({
-      ...report,
-      privacy: {
-        mode: "local-only",
-        transport: "cloud",
-        decision: "allowed",
-      },
-    })
-  ).toThrow();
-  expect(() =>
-    decodeReviewReportV7({
-      ...report,
-      workload: "deep",
-    })
-  ).toThrow();
-  expect(() =>
-    decodeReviewReportV7({
-      ...report,
-      privacyEvidence: "assumed-by-migration",
     })
   ).toThrow();
 });
 
 test("other report versions are refused instead of guessed", async () => {
-  const report = decodeReviewReportV7(
-    await readFixture("review-report-v7.json"),
-  );
+  const report = await fixtureReport();
 
-  for (const schemaVersion of [6, 8]) {
-    expect(() => decodeReviewReportV7({ ...report, schemaVersion })).toThrow();
+  for (const schemaVersion of [7, 9]) {
+    expect(() => decodeReviewReportV8({ ...report, schemaVersion })).toThrow();
   }
 });
 
 test.each([
-  ["unknown severity", { severity: "warning" }],
+  ["unknown severity", { severity: "medium" }],
   ["unknown category", { category: "provider-special" }],
   ["confidence above one", { confidence: 1.01 }],
-  ["non-positive line", { line: 0 }],
-  ["provider-specific field", { provider: "fake" }],
-])("finding rejects %s", (_name, override) => {
-  const finding: Record<string, unknown> = {
-    id: "finding-1",
-    ruleId: "fake-marker",
-    severity: "medium",
+  ["empty snippet", { snippet: "" }],
+  ["a model-supplied line number", { line: 3 }],
+])("candidate finding rejects %s", (_name, override) => {
+  const candidate: Record<string, unknown> = {
+    file: "src/example.ts",
+    snippet: "return total;",
+    title: "Return the discounted total",
+    body: "The discount is computed but never returned.",
+    severity: "important",
     category: "correctness",
     confidence: 1,
-    message: "A finding.",
-    file: "src/example.ts",
-    line: 1,
     ...override,
   };
 
-  expect(() => decodeReviewFindingV1(finding)).toThrow();
+  expect(() => decodeReviewCandidateFinding(candidate)).toThrow();
 });

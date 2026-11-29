@@ -87,8 +87,8 @@ test.skipIf(!liveSmokeEnabled)(
       expect(result.stderr).not.toContain(apiKey);
       expect(result.exitCode, result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({
-        schemaVersion: 6,
-        workload: "standard",
+        schemaVersion: 8,
+        tier: "standard",
         privacy: {
           mode: "cloud-allowed",
           transport: "cloud",

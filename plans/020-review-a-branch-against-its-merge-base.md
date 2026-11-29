@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 057。現有 scope 以 `src/domain/scope.ts`、`src/git/git-service.ts` 與 `src/commands/review.ts` 為準。
+**Depends on:** 無未完成的前置 plan。現有 scope 以 `src/domain/scope.ts`、`src/git/git-service.ts` 與 `src/commands/review.ts` 為準。
 **Milestone:** M1 本機迴圈。 **Learning:** branch comparison 的語意，以及刪掉沒有情境支撐的 scope。
 
 **問題：** AI 工廠的迴圈中途會 commit。現在只能 review 未 commit 的改動，agent commit 之後 reviewstuff 就看不到

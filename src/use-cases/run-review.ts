@@ -7,7 +7,7 @@ import {
   type ReviewConfigOverrides,
   type ResolvedReviewConfig,
 } from "../config/config-service";
-import type { FindingSeverity, ReviewFindingV1 } from "../domain/finding";
+import type { ReviewFailOn } from "../domain/gate";
 import {
   decideReviewExit,
   type ReviewExitDecision,
@@ -23,9 +23,13 @@ import {
   type ReviewFileCoverage,
 } from "../domain/review-file";
 import {
-  decodeReviewReportV7,
-  type ReviewReportV7,
+  countFindings,
+  decodeReviewReportV8,
+  deriveVerdict,
+  isCoverageComplete,
+  type ReviewReportV8,
 } from "../domain/report";
+import { type AnchoredFindings, anchorFindings } from "../review/finding-anchor";
 import type { ReviewScope } from "../domain/scope";
 import {
   ReviewEngineConfigurationError,
@@ -209,44 +213,33 @@ const buildReviewReport = (
   scope: ReviewScope,
   diff: GitDiff,
   selection: ReviewSelectionV1,
-  findings: ReadonlyArray<ReviewFindingV1>,
+  anchored: AnchoredFindings,
   privacy: ReviewAllowedPrivacyDecision,
-  workload: ResolvedReviewConfig["workload"],
   redaction: ReviewRedactionSummaryV1,
-): ReviewReportV7 => {
+): ReviewReportV8 => {
   const coverageFiles = buildCoverageFiles(diff, selection);
-  const reviewedFiles = coverageFiles.filter((file) =>
-    file.status === "reviewed"
-  ).length;
-  const truncatedFiles = coverageFiles.filter((file) =>
-    file.status === "truncated"
-  ).length;
-  const skippedFiles = coverageFiles.filter((file) =>
-    file.status === "skipped"
-  ).length;
+  const complete = isCoverageComplete(coverageFiles);
 
-  return decodeReviewReportV7({
-    schemaVersion: 7,
+  return decodeReviewReportV8({
+    schemaVersion: 8,
+    verdict: deriveVerdict(complete, anchored.findings),
+    tier: "standard",
+    final: true,
+    // Rounds are not persisted yet, so every review is its own first round.
+    round: 1,
+    roundLimitReached: false,
+    counts: countFindings(anchored.findings),
+    findings: anchored.findings,
+    dropped: anchored.dropped,
     scope,
     privacy,
-    // The decision was observed during this run, not assumed by a migration.
-    privacyEvidence: "recorded",
-    workload,
-    summary: {
-      changedFiles: coverageFiles.length,
-      reviewedFiles,
-      truncatedFiles,
-      skippedFiles,
-      findings: findings.length,
-    },
     coverage: {
-      schemaVersion: 3,
-      complete: truncatedFiles === 0 && skippedFiles === 0,
+      schemaVersion: 4,
+      complete,
       files: coverageFiles,
     },
     budget: selection.estimate,
     redaction,
-    findings,
   });
 };
 
@@ -398,15 +391,15 @@ export const previewReviewRequest = (
  * or without `--fail-on`.
  */
 export interface GatedReviewResult {
-  readonly report: ReviewReportV7;
-  readonly failOn?: FindingSeverity;
+  readonly report: ReviewReportV8;
+  readonly failOn?: ReviewFailOn;
   readonly decision: ReviewExitDecision;
 }
 
 export const runReview = (
   input: RunReviewInput,
 ): Effect.Effect<
-  ReviewReportV7,
+  ReviewReportV8,
   RunReviewError,
   GitService | ConfigService | ReviewEngineRegistry
 > => runGatedReview(input).pipe(Effect.map(({ report }) => report));
@@ -433,7 +426,7 @@ export const runGatedReview = (
         resolved,
         input.scope,
       );
-      const findings = selection.files.length > 0
+      const candidates = selection.files.length > 0
         ? yield* engine.review(request, {
           concurrency: resolved.config.concurrency,
           timeoutMilliseconds: yield* resolved.remainingEngineBudget,
@@ -442,13 +435,13 @@ export const runGatedReview = (
         })
         : [];
 
+      // Quotes are located in the exact redacted patches the engine saw.
       const report = buildReviewReport(
         input.scope,
         diff,
         selection,
-        findings,
+        anchorFindings(candidates, request.context.files),
         privacy,
-        resolved.config.workload,
         redaction,
       );
 

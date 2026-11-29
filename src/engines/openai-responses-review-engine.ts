@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { OpenAiStructuredOutput } from "effect/ai";
 import {
-  ReviewFindingV1Schema,
-  type ReviewFindingV1,
+  type ReviewCandidateFinding,
+  ReviewCandidateFindingSchema,
 } from "../domain/finding";
 import { NonEmptyStringSchema } from "../shared/schema-primitives";
 import {
@@ -69,7 +69,7 @@ export type OpenAIResponsesTransport = (
 ) => PromiseLike<OpenAIResponsesTransportResponse>;
 
 const OpenAIReviewOutputSchema = Schema.Struct({
-  findings: Schema.Array(ReviewFindingV1Schema),
+  findings: Schema.Array(ReviewCandidateFindingSchema),
 });
 
 const OpenAIResponseEnvelopeSchema = Schema.Struct({
@@ -290,7 +290,7 @@ const buildRequestBody = (
     text: {
       format: {
         type: "json_schema",
-        name: "review_findings_v1",
+        name: "review_findings_v2",
         strict: true,
         schema: openAIReviewOutputJsonSchema,
       },
@@ -441,7 +441,7 @@ const extractOutputText = (
 const decodeFindings = (
   outputText: string,
 ): Effect.Effect<
-  ReadonlyArray<ReviewFindingV1>,
+  ReadonlyArray<ReviewCandidateFinding>,
   ReviewEngineInvalidOutputError
 > =>
   parseJson(outputText, "findings").pipe(
@@ -463,7 +463,7 @@ const review = (
   transport: OpenAIResponsesTransport,
   request: ReviewRequestV1,
   execution: ReviewEngineExecution,
-): Effect.Effect<ReadonlyArray<ReviewFindingV1>, ReviewEngineError> =>
+): Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError> =>
   Effect.gen(function* () {
     const endpoint = yield* validateConfiguration(config, execution);
     const response = yield* Effect.tryPromise({

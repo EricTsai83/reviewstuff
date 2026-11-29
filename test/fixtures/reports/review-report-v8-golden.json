@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 8,
+  "verdict": "issues-found",
+  "tier": "standard",
+  "final": true,
+  "round": 1,
+  "roundLimitReached": false,
+  "counts": {
+    "important": 1,
+    "nit": 0,
+    "preExisting": 0,
+    "dismissed": 0
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "fingerprint": "49611fde2d0dbe5e",
+      "status": "new",
+      "severity": "important",
+      "category": "correctness",
+      "confidence": 1,
+      "title": "Remove the fake finding marker",
+      "body": "Deterministic fake finding marker detected.",
+      "file": "cart.ts",
+      "startLine": 2,
+      "endLine": 2,
+      "snippet": "  // REVIEWSTUFF_FAKE_FINDING golden"
+    }
+  ],
+  "dropped": [],
+  "scope": "working-tree",
+  "privacy": {
+    "mode": "local-only",
+    "transport": "local",
+    "decision": "allowed"
+  },
+  "coverage": {
+    "schemaVersion": 4,
+    "complete": true,
+    "files": [
+      {
+        "path": "cart.ts",
+        "source": "untracked",
+        "status": "reviewed",
+        "selectedHunks": 1,
+        "totalHunks": 1
+      }
+    ]
+  },
+  "budget": {
+    "schemaVersion": 1,
+    "unit": "tokens",
+    "maxTokens": 128000,
+    "fixedRequestOverheadTokens": 2048,
+    "outputReserveTokens": 16384,
+    "selectedRequestTokens": 278,
+    "totalReservedTokens": 18710,
+    "fitsBudget": true
+  },
+  "redaction": {
+    "schemaVersion": 1,
+    "totalRedactions": 0,
+    "reasons": []
+  }
+}

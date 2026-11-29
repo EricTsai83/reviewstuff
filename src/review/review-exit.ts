@@ -1,6 +1,7 @@
 import type { FindingSeverity } from "../domain/finding";
-import type { ReviewReportV7 } from "../domain/report";
-import type { ReviewFileCoverage } from "../domain/review-file";
+import type { ReviewFailOn } from "../domain/gate";
+import type { ReviewReportV8 } from "../domain/report";
+import { isResourceSkip } from "../domain/review-file";
 
 /**
  * The machine contract an AI factory or CI branches on.
@@ -24,7 +25,7 @@ export type ReviewExitDecision =
   | {
     readonly exitCode: 1;
     readonly reason: "gated-findings";
-    readonly failOn: FindingSeverity;
+    readonly failOn: ReviewFailOn;
     readonly gatedFindings: number;
   }
   | {
@@ -33,46 +34,30 @@ export type ReviewExitDecision =
     readonly unreviewedFiles: number;
   };
 
-const severityRank: Readonly<Record<FindingSeverity, number>> = {
-  low: 0,
-  medium: 1,
-  high: 2,
-  critical: 3,
-};
-
-/**
- * A file left out because of a resource limit makes the conclusion
- * untrustworthy. A binary file is a policy exclusion: it was never meant to be
- * reviewed, so it does not.
- */
-export const isResourceSkip = (file: ReviewFileCoverage): boolean => {
-  switch (file.status) {
-    case "reviewed":
-      return false;
-    case "truncated":
-      return true;
-    case "skipped":
-      return file.reason !== "binary";
-  }
+/** Which severities each threshold gates. Pre-existing never gates. */
+const gatedSeverities: Readonly<
+  Record<ReviewFailOn, ReadonlySet<FindingSeverity>>
+> = {
+  important: new Set(["important"]),
+  nit: new Set(["important", "nit"]),
 };
 
 export const decideReviewExit = (
-  report: ReviewReportV7,
-  failOn: FindingSeverity | undefined,
+  report: ReviewReportV8,
+  failOn: ReviewFailOn | undefined,
 ): ReviewExitDecision => {
-  const unreviewedFiles = report.coverage.files.filter(isResourceSkip).length;
-  if (unreviewedFiles > 0) {
+  if (report.verdict === "incomplete") {
     return {
       exitCode: reviewExitCodes.noTrustedConclusion,
       reason: "incomplete-coverage",
-      unreviewedFiles,
+      unreviewedFiles: report.coverage.files.filter(isResourceSkip).length,
     };
   }
 
   if (failOn !== undefined) {
-    const threshold = severityRank[failOn];
+    const gated = gatedSeverities[failOn];
     const gatedFindings = report.findings.filter(
-      (finding) => severityRank[finding.severity] >= threshold,
+      (finding) => finding.status !== "dismissed" && gated.has(finding.severity),
     ).length;
     if (gatedFindings > 0) {
       return {

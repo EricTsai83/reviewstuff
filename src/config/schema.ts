@@ -3,17 +3,13 @@ import {
   NonEmptyStringSchema,
   PositiveIntegerSchema,
 } from "../shared/schema-primitives";
-import { FindingSeveritySchema } from "../domain/finding";
+import { ReviewFailOnSchema } from "../domain/gate";
 import { ReviewPrivacyModeSchema } from "../domain/privacy";
-import {
-  ReviewRequestBudgetConfigSchema,
-  ReviewWorkloadSchema,
-} from "../domain/workload";
+import { ReviewRequestBudgetConfigSchema } from "../domain/request-budget";
 
 export const reviewConfigFileName = ".reviewstuff.yaml";
 
 export const ReviewConfigSchema = Schema.Struct({
-  workload: Schema.optionalKey(ReviewWorkloadSchema),
   privacy: Schema.optionalKey(ReviewPrivacyModeSchema),
   engine: Schema.optionalKey(NonEmptyStringSchema),
   provider: Schema.optionalKey(NonEmptyStringSchema),
@@ -21,7 +17,7 @@ export const ReviewConfigSchema = Schema.Struct({
   timeoutMs: Schema.optionalKey(PositiveIntegerSchema),
   concurrency: Schema.optionalKey(PositiveIntegerSchema),
   requestBudget: Schema.optionalKey(ReviewRequestBudgetConfigSchema),
-  failOn: Schema.optionalKey(FindingSeveritySchema),
+  failOn: Schema.optionalKey(ReviewFailOnSchema),
 });
 
 export const ReviewstuffConfigSchema = Schema.Struct({

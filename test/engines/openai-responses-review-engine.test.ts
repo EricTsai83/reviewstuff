@@ -89,14 +89,13 @@ test("maps ReviewRequestV1 to a non-stored strict Responses request and decodes 
       }),
     ),
   ).toEqual([{
-    id: "finding-1",
-    ruleId: "unchecked-result",
-    severity: "high",
+    file: "src/example.ts",
+    snippet: "void saveResult();",
+    title: "Handle the save failure",
+    body: "The error result is ignored, so a failed save looks successful.",
+    severity: "important",
     category: "correctness",
     confidence: 0.95,
-    message: "The error result is ignored.",
-    file: "src/example.ts",
-    line: 4,
   }]);
 
   expect(outbound?.url).toBe(
@@ -124,7 +123,7 @@ test("maps ReviewRequestV1 to a non-stored strict Responses request and decodes 
     text: {
       format: {
         type: "json_schema",
-        name: "review_findings_v1",
+        name: "review_findings_v2",
         strict: true,
         schema: OpenAIResponsesReviewEngine.openAIReviewOutputJsonSchema,
       },
@@ -222,14 +221,13 @@ test("rejects malformed JSON and schema-invalid findings at the Effect decode bo
           type: "output_text",
           text: JSON.stringify({
             findings: [{
-              id: "finding-1",
-              ruleId: "invalid-line",
-              severity: "medium",
+              file: "src/example.ts",
+              snippet: "",
+              title: "Empty quote",
+              body: "A finding must quote code.",
+              severity: "important",
               category: "correctness",
               confidence: 1,
-              message: "Invalid line.",
-              file: "src/example.ts",
-              line: 0,
             }],
           }),
         }],
@@ -466,14 +464,13 @@ test("drops provider error identifiers that are unsafe or unbounded", async () =
 test("parses findings split across several output_text parts", async () => {
   const findings = JSON.stringify({
     findings: [{
-      id: "finding-1",
-      ruleId: "openai-review",
-      severity: "medium",
+      file: "src/example.ts",
+      snippet: "return value;",
+      title: "Split output",
+      body: "Split output.",
+      severity: "nit",
       category: "correctness",
       confidence: 0.5,
-      message: "Split output.",
-      file: "src/example.ts",
-      line: 3,
     }],
   });
   const transport: Transport = async () => ({
@@ -491,14 +488,13 @@ test("parses findings split across several output_text parts", async () => {
   });
 
   expect(await runReview(transport)).toEqual([{
-    id: "finding-1",
-    ruleId: "openai-review",
-    severity: "medium",
+    file: "src/example.ts",
+    snippet: "return value;",
+    title: "Split output",
+    body: "Split output.",
+    severity: "nit",
     category: "correctness",
     confidence: 0.5,
-    message: "Split output.",
-    file: "src/example.ts",
-    line: 3,
   }]);
 });
 

@@ -12,7 +12,7 @@
       "content": [
         {
           "type": "output_text",
-          "text": "{\"findings\":[{\"id\":\"finding-1\",\"ruleId\":\"unchecked-result\",\"severity\":\"high\",\"category\":\"correctness\",\"confidence\":0.95,\"message\":\"The error result is ignored.\",\"file\":\"src/example.ts\",\"line\":4}]}",
+          "text": "{\"findings\":[{\"file\":\"src/example.ts\",\"snippet\":\"void saveResult();\",\"title\":\"Handle the save failure\",\"body\":\"The error result is ignored, so a failed save looks successful.\",\"severity\":\"important\",\"category\":\"correctness\",\"confidence\":0.95}]}",
           "annotations": []
         }
       ]

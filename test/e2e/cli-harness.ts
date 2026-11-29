@@ -200,3 +200,28 @@ export const largeTextContent = (
 
   return `${lines.join("\n")}\n`;
 };
+
+export interface ReportSummary {
+  readonly changedFiles: number;
+  readonly reviewedFiles: number;
+  readonly truncatedFiles: number;
+  readonly skippedFiles: number;
+  readonly findings: number;
+}
+
+/** Counts derived from a JSON report's coverage, which the report does not repeat. */
+export const reportSummary = (report: {
+  readonly coverage: { readonly files: ReadonlyArray<{ readonly status: string }> };
+  readonly findings: ReadonlyArray<unknown>;
+}): ReportSummary => {
+  const withStatus = (status: string) =>
+    report.coverage.files.filter((file) => file.status === status).length;
+
+  return {
+    changedFiles: report.coverage.files.length,
+    reviewedFiles: withStatus("reviewed"),
+    truncatedFiles: withStatus("truncated"),
+    skippedFiles: withStatus("skipped"),
+    findings: report.findings.length,
+  };
+};

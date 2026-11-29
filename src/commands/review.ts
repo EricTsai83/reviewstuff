@@ -34,14 +34,6 @@ const stagedFlag = Flag.Boolean("staged").pipe(
   Flag.withDefault(false),
   Flag.withDescription("Review only changes staged in the index."),
 );
-const workloadFlag = Flag.Literals("workload", ["standard", "light"]).pipe(
-  Flag.optional,
-  Flag.withDescription("Select the standard or light review workload."),
-);
-const lightFlag = Flag.Boolean("light").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription("Use the light review workload."),
-);
 const privacyFlag = Flag.Literals("privacy", [
   "local-only",
   "cloud-allowed",
@@ -74,15 +66,10 @@ const optionalPositiveIntegerFlag = (name: string, description: string) =>
     Flag.optional,
     Flag.withDescription(description),
   );
-const failOnFlag = Flag.Literals("fail-on", [
-  "critical",
-  "high",
-  "medium",
-  "low",
-]).pipe(
+const failOnFlag = Flag.Literals("fail-on", ["important", "nit"]).pipe(
   Flag.optional,
   Flag.withDescription(
-    "Exit 1 when a finding at or above this severity is reported.",
+    "Exit 1 when a finding at or above this severity is reported (important, or nit to include nits).",
   ),
 );
 const timeoutFlag = optionalPositiveIntegerFlag(
@@ -130,23 +117,16 @@ const renderTerminalExitDecision = (
 interface ReviewConfigFlags {
   readonly concurrency: Option.Option<number>;
   readonly engine: Option.Option<string>;
-  readonly failOn: Option.Option<"critical" | "high" | "medium" | "low">;
-  readonly light: boolean;
+  readonly failOn: Option.Option<"important" | "nit">;
   readonly model: Option.Option<string>;
   readonly privacy: Option.Option<"local-only" | "cloud-allowed">;
   readonly provider: Option.Option<string>;
   readonly timeoutMs: Option.Option<number>;
-  readonly workload: Option.Option<"standard" | "light">;
 }
 
 const collectCliConfigOverrides = (
   flags: ReviewConfigFlags,
 ): ReviewConfigOverrides => ({
-  ...(flags.light
-    ? { workload: "light" as const }
-    : Option.isSome(flags.workload)
-    ? { workload: flags.workload.value }
-    : {}),
   ...(Option.isSome(flags.privacy) && { privacy: flags.privacy.value }),
   ...(Option.isSome(flags.engine) && { engine: flags.engine.value }),
   ...(Option.isSome(flags.failOn) && { failOn: flags.failOn.value }),
@@ -165,26 +145,14 @@ export const reviewCommand = Command.make("review", {
   engine: engineFlag,
   failOn: failOnFlag,
   json: jsonFlag,
-  light: lightFlag,
   model: modelFlag,
   privacy: privacyFlag,
   provider: providerFlag,
   staged: stagedFlag,
   timeoutMs: timeoutFlag,
-  workload: workloadFlag,
 }).pipe(
   Command.withDescription("Review local Git changes."),
   Command.withHandler((cliOptions) => {
-    if (
-      cliOptions.light &&
-      Option.isSome(cliOptions.workload) &&
-      cliOptions.workload.value === "standard"
-    ) {
-      return reportCommandFailure(
-        "Cannot combine --light with --workload standard.",
-      );
-    }
-
     const input = {
       scope: cliOptions.staged ? stagedScope : workingTreeScope,
       ...(Option.isSome(cliOptions.dir) && {

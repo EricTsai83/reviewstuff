@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 057（開始前依 `ReviewReportV8` 改寫本 plan）。 **Learning:** human-first rendering without breaking machine contracts。
+**Depends on:** 無未完成的前置 plan（開始前依 `ReviewReportV8` 與現有 `src/output/report-renderer.ts` 改寫本 plan）。 **Learning:** human-first rendering without breaking machine contracts。
 
 **Working state:** terminal report 依 severity → file → line deterministic 排序並按檔案分組；request
 budget 細節只在 coverage 不完整或 `--verbose` 時顯示；`--json` contract byte-for-byte 不變。

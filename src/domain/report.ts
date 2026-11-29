@@ -1,9 +1,15 @@
 import * as Schema from "effect/Schema";
-import { ReviewFindingV1Schema } from "./finding";
+import {
+  DroppedFindingSchema,
+  type ReviewFindingV2,
+  ReviewFindingV2Schema,
+} from "./finding";
 import {
   BinarySkippedFileCoverageSchema,
   DiffTooLargeSkippedFileCoverageSchema,
+  isResourceSkip,
   RequestBudgetSkippedFileCoverageSchema,
+  type ReviewFileCoverage,
   ReviewedFileCoverageSchema,
   TruncatedFileCoverageSchema,
   UnsupportedDiffSkippedFileCoverageSchema,
@@ -14,11 +20,17 @@ import {
 } from "./redaction";
 import { ReviewScopeSchema } from "./scope";
 import { ReviewAllowedPrivacyDecisionSchema } from "./privacy";
-import { ReviewWorkloadSchema } from "./workload";
-import { NonNegativeIntegerSchema } from "../shared/schema-primitives";
+import {
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+} from "../shared/schema-primitives";
 
-const ReviewCoverageV3Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(3),
+/**
+ * `complete` is false only when a file was left out because of a resource
+ * limit. A skipped binary file is a policy exclusion and keeps it true.
+ */
+const ReviewCoverageV4Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(4),
   complete: Schema.Boolean,
   files: Schema.Array(
     Schema.Union([
@@ -43,70 +55,123 @@ const ReviewBudgetEstimateV1Schema = Schema.Struct({
   fitsBudget: Schema.Boolean,
 });
 
-export const ReviewReportSummaryV4Schema = Schema.Struct({
-  changedFiles: NonNegativeIntegerSchema,
-  reviewedFiles: NonNegativeIntegerSchema,
-  truncatedFiles: NonNegativeIntegerSchema,
-  skippedFiles: NonNegativeIntegerSchema,
-  findings: NonNegativeIntegerSchema,
+export const ReviewVerdictSchema = Schema.Literals([
+  "no-issues",
+  "issues-found",
+  "incomplete",
+]);
+
+/** Only `standard` is produced today; the others belong to later tiers. */
+export const ReviewTierSchema = Schema.Literals(["quick", "standard", "deep"]);
+
+export const ReviewCountsSchema = Schema.Struct({
+  important: NonNegativeIntegerSchema,
+  nit: NonNegativeIntegerSchema,
+  preExisting: NonNegativeIntegerSchema,
+  dismissed: NonNegativeIntegerSchema,
 });
 
 /**
- * Reports are never persisted yet, so every report records its privacy
- * decision during the run. The field stays until the local loop
- * milestone (M1) replaces this schema, so the JSON output does not change
- * twice.
+ * The machine contract an AI factory branches on. Adding an optional key does
+ * not change `schemaVersion`; changing or removing a field does.
  */
-export const ReviewReportPrivacyEvidenceSchema = Schema.Literal("recorded");
-
-export const ReviewReportV7Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(7),
+export const ReviewReportV8Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(8),
+  verdict: ReviewVerdictSchema,
+  tier: ReviewTierSchema,
+  /** Whether the result may be used as evidence that the work is done. */
+  final: Schema.Boolean,
+  round: PositiveIntegerSchema,
+  /** The round limit was reached with unresolved findings: stop and ask a person. */
+  roundLimitReached: Schema.Boolean,
+  counts: ReviewCountsSchema,
+  findings: Schema.Array(ReviewFindingV2Schema),
+  dropped: Schema.Array(DroppedFindingSchema),
   scope: ReviewScopeSchema,
   privacy: ReviewAllowedPrivacyDecisionSchema,
-  privacyEvidence: ReviewReportPrivacyEvidenceSchema,
-  workload: ReviewWorkloadSchema,
-  summary: ReviewReportSummaryV4Schema,
-  coverage: ReviewCoverageV3Schema,
+  coverage: ReviewCoverageV4Schema,
   budget: ReviewBudgetEstimateV1Schema,
   redaction: ReviewRedactionSummaryV1Schema,
-  findings: Schema.Array(ReviewFindingV1Schema),
 });
 
-export type ReviewReportSummaryV4 = typeof ReviewReportSummaryV4Schema.Type;
-export type ReviewReportSummary = ReviewReportSummaryV4;
-export type ReviewReportPrivacyEvidence =
-  typeof ReviewReportPrivacyEvidenceSchema.Type;
-export type ReviewReportV7 = typeof ReviewReportV7Schema.Type;
-export type ReviewReport = ReviewReportV7;
+export type ReviewVerdict = typeof ReviewVerdictSchema.Type;
+export type ReviewCounts = typeof ReviewCountsSchema.Type;
+export type ReviewReportV8 = typeof ReviewReportV8Schema.Type;
+export type ReviewReport = ReviewReportV8;
+
+export const isCoverageComplete = (
+  files: ReadonlyArray<ReviewFileCoverage>,
+): boolean => !files.some(isResourceSkip);
+
+export const countFindings = (
+  findings: ReadonlyArray<ReviewFindingV2>,
+): ReviewCounts => {
+  const active = findings.filter((finding) => finding.status !== "dismissed");
+
+  return {
+    important: active.filter((finding) => finding.severity === "important")
+      .length,
+    nit: active.filter((finding) => finding.severity === "nit").length,
+    preExisting: active.filter((finding) => finding.severity === "pre-existing")
+      .length,
+    dismissed: findings.length - active.length,
+  };
+};
+
+/**
+ * An incomplete review never reports a pass. Otherwise any finding that was
+ * not dismissed, including a pre-existing one, means issues were found.
+ */
+export const deriveVerdict = (
+  coverageComplete: boolean,
+  findings: ReadonlyArray<ReviewFindingV2>,
+): ReviewVerdict => {
+  if (!coverageComplete) {
+    return "incomplete";
+  }
+
+  return findings.some((finding) => finding.status !== "dismissed")
+    ? "issues-found"
+    : "no-issues";
+};
 
 const invalidReviewReport = (reason: string): never => {
   throw new Error(`Invalid review report: ${reason}`);
 };
 
-const validateReportContents = (report: ReviewReportV7): ReviewReportV7 => {
-  const reviewedFiles = report.coverage.files.filter(
-    (file) => file.status === "reviewed",
-  ).length;
-  const truncatedFiles = report.coverage.files.filter(
-    (file) => file.status === "truncated",
-  ).length;
-  const skippedFiles = report.coverage.files.filter(
-    (file) => file.status === "skipped",
-  ).length;
-
-  if (
-    report.summary.changedFiles !== report.coverage.files.length ||
-    report.summary.reviewedFiles !== reviewedFiles ||
-    report.summary.truncatedFiles !== truncatedFiles ||
-    report.summary.skippedFiles !== skippedFiles ||
-    report.summary.findings !== report.findings.length
-  ) {
-    return invalidReviewReport("summary counts do not match report contents");
-  }
-
-  const coverageComplete = truncatedFiles === 0 && skippedFiles === 0;
+const validateReportContents = (report: ReviewReportV8): ReviewReportV8 => {
+  const coverageComplete = isCoverageComplete(report.coverage.files);
   if (report.coverage.complete !== coverageComplete) {
     return invalidReviewReport("coverage completeness does not match file statuses");
+  }
+
+  if (report.verdict !== deriveVerdict(coverageComplete, report.findings)) {
+    return invalidReviewReport("verdict does not match coverage and findings");
+  }
+
+  const counts = countFindings(report.findings);
+  if (
+    report.counts.important !== counts.important ||
+    report.counts.nit !== counts.nit ||
+    report.counts.preExisting !== counts.preExisting ||
+    report.counts.dismissed !== counts.dismissed
+  ) {
+    return invalidReviewReport("counts do not match findings");
+  }
+
+  const ids = new Set(report.findings.map((finding) => finding.id));
+  const fingerprints = new Set(
+    report.findings.map((finding) => finding.fingerprint),
+  );
+  if (
+    ids.size !== report.findings.length ||
+    fingerprints.size !== report.findings.length
+  ) {
+    return invalidReviewReport("finding ids and fingerprints must be unique");
+  }
+
+  if (report.findings.some((finding) => finding.startLine > finding.endLine)) {
+    return invalidReviewReport("finding line range is reversed");
   }
 
   const fileIdentities = new Set<string>();
@@ -162,7 +227,7 @@ const validateReportContents = (report: ReviewReportV7): ReviewReportV7 => {
   return report;
 };
 
-const validateRedactionSummary = (report: ReviewReportV7): ReviewReportV7 => {
+const validateRedactionSummary = (report: ReviewReportV8): ReviewReportV8 => {
   validateReviewRedactionSummary(
     report.redaction,
     (reason) => invalidReviewReport(`redaction summary ${reason}`),
@@ -171,10 +236,10 @@ const validateRedactionSummary = (report: ReviewReportV7): ReviewReportV7 => {
   return report;
 };
 
-export const decodeReviewReportV7 = (input: unknown): ReviewReportV7 =>
+export const decodeReviewReportV8 = (input: unknown): ReviewReportV8 =>
   validateRedactionSummary(
     validateReportContents(
-      Schema.decodeUnknownSync(ReviewReportV7Schema)(input, {
+      Schema.decodeUnknownSync(ReviewReportV8Schema)(input, {
         onExcessProperty: "error",
       }),
     ),

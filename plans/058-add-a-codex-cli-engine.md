@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 057。現有 engine contract 以 `src/engines/review-engine.ts` 與 `src/engines/review-engine-registry.ts`
+**Depends on:** 無未完成的前置 plan。現有 engine contract 以 `src/engines/review-engine.ts` 與 `src/engines/review-engine-registry.ts`
 為準；subprocess 一律經過 `src/platform/command-runner.ts`。 **Milestone:** M1 本機迴圈。
 **Learning:** 把一個 agent CLI 當成純模型呼叫，而不讓它變成 agent。
 
@@ -35,7 +35,7 @@ coverage 也不必相信模型的自我回報（Codex `/review` 本身不回報�
 
 **In:** registry entry `codex-cli`（`provider: openai`、`transport: "cloud"`、`acceptsAnyModel: true`、model optional）；
 `CommandRequest` 新增有上限的 optional stdin；暫存目錄的建立與清除；
-參數組合；輸出 decode 成 057 的 engine 輸出；report 記錄 Codex CLI 版本（`codex --version`），讓 eval 能比較；
+參數組合；輸出 decode 成 `ReviewCandidateFinding`（`src/domain/finding.ts`）；report 記錄 Codex CLI 版本（`codex --version`），讓 eval 能比較；
 fake runner 測試；opt-in live smoke。
 **Out:** 讓 Codex 讀 repo 的 agent 模式（屬於 M9 Deep）、Claude 訂閱的同類 engine（Anthropic 2026 年 2 月起
 禁止在第三方工具使用訂閱 OAuth，條款確認前不做；Claude 走 055 的 API）、自動安裝或登入 Codex、retry。

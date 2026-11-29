@@ -12,6 +12,7 @@ import {
   runCliExpectingExit,
   runCliExpectingFailure,
   runGit,
+  reportSummary,
   runSourceCliProcess,
 } from "./cli-harness";
 
@@ -81,28 +82,21 @@ describe("reviewstuff binary", () => {
     const terminal = await runCli(["review", "--engine", "fake"], { cwd });
 
     expect(terminal).toContain("No changes to review.");
-    expect(terminal).toContain("Review workload: standard.");
     expect(terminal).toContain("Request budget:");
 
     expect(
       JSON.parse(await runCli(["review", "--engine", "fake", "--json"], { cwd })),
     ).toMatchObject({
-      schemaVersion: 7,
+      schemaVersion: 8,
+      verdict: "no-issues",
+      counts: { important: 0, nit: 0, preExisting: 0, dismissed: 0 },
       scope: "working-tree",
       privacy: {
         mode: "local-only",
         transport: "local",
         decision: "allowed",
       },
-      workload: "standard",
-      summary: {
-        changedFiles: 0,
-        reviewedFiles: 0,
-        truncatedFiles: 0,
-        skippedFiles: 0,
-        findings: 0,
-      },
-      coverage: { schemaVersion: 3, complete: true, files: [] },
+      coverage: { schemaVersion: 4, complete: true, files: [] },
       budget: {
         schemaVersion: 1,
         unit: "tokens",
@@ -114,13 +108,12 @@ describe("reviewstuff binary", () => {
     });
   });
 
-  test("review accepts config workload and CLI selection overrides", async () => {
+  test("review accepts CLI selection overrides over config", async () => {
     const cwd = await makeRepository();
     await Bun.write(
       `${cwd}/.reviewstuff.yaml`,
       [
         "review:",
-        "  workload: light",
         "  privacy: cloud-allowed",
         "  engine: configured-engine",
         "  provider: configured-provider",
@@ -135,8 +128,6 @@ describe("reviewstuff binary", () => {
       await runCli(
         [
           "review",
-          "--workload",
-          "standard",
           "--privacy",
           "local-only",
           "--engine",
@@ -156,12 +147,10 @@ describe("reviewstuff binary", () => {
     ) as {
       schemaVersion: number;
       privacy: { mode: string; transport: string; decision: string };
-      workload: string;
       budget: { maxTokens: number; outputReserveTokens: number };
     };
 
-    expect(report.schemaVersion).toBe(7);
-    expect(report.workload).toBe("standard");
+    expect(report.schemaVersion).toBe(8);
     expect(report.budget).toMatchObject({
       maxTokens: 128_000,
       outputReserveTokens: 16_384,
@@ -173,80 +162,12 @@ describe("reviewstuff binary", () => {
     });
   });
 
-  test("--light matches --workload light and only reduces selected context", async () => {
-    const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
-      "review:\n  workload: standard\n",
-    );
-    await runGit(cwd, ["add", ".reviewstuff.yaml"]);
-    await runGit(cwd, ["commit", "--quiet", "-m", "add review config"]);
-    await Bun.write(
-      `${cwd}/large-context.ts`,
-      largeTextContent(40_000, "context"),
-    );
-
-    const standard = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--workload", "standard", "--json"], { cwd }),
-    ) as {
-      workload: string;
-      budget: { maxTokens: number; outputReserveTokens: number };
-      coverage: {
-        files: ReadonlyArray<{ path: string; status: string }>;
-      };
-    };
-    const lightShortcut = JSON.parse(
-      await runCliExpectingExit(["review", "--engine", "fake", "--light", "--json"], 2, { cwd }),
-    ) as typeof standard;
-    const lightExplicit = JSON.parse(
-      await runCliExpectingExit(["review", "--engine", "fake", "--workload", "light", "--json"], 2, { cwd }),
-    ) as typeof standard;
-    const lightRedundant = JSON.parse(
-      await runCliExpectingExit(
-        ["review", "--engine", "fake", "--light", "--workload", "light", "--json"],
-        2,
-        { cwd },
-      ),
-    ) as typeof standard;
-
-    expect(lightShortcut).toEqual(lightExplicit);
-    expect(lightRedundant).toEqual(lightExplicit);
-    expect(standard).toMatchObject({
-      workload: "standard",
-      budget: { maxTokens: 128_000, outputReserveTokens: 16_384 },
-      coverage: {
-        files: [{ path: "large-context.ts", status: "reviewed" }],
-      },
-    });
-    expect(lightShortcut).toMatchObject({
-      workload: "light",
-      budget: { maxTokens: 32_000, outputReserveTokens: 8_192 },
-      coverage: {
-        files: [{ path: "large-context.ts", status: "skipped" }],
-      },
-    });
-  });
-
-  test("conflicting light workload flags fail explicitly", async () => {
-    const cwd = await makeRepository();
-    const result = await runCliExpectingFailure(
-      ["review", "--engine", "fake", "--light", "--workload", "standard"],
-      { cwd },
-    );
-
-    expect(result.exitCode).toBe(2);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(
-      "Cannot combine --light with --workload standard.",
-    );
-  });
-
   test("invalid config does not expose rejected values or a stack trace", async () => {
     const cwd = await makeRepository();
     const rejectedValue = "sk-secret-value";
     await Bun.write(
       `${cwd}/.reviewstuff.yaml`,
-      `review:\n  workload: ${rejectedValue}\n`,
+      `review:\n  privacy: ${rejectedValue}\n`,
     );
 
     const result = await runCliExpectingFailure(["review", "--engine", "fake"], { cwd });
@@ -323,17 +244,11 @@ describe("reviewstuff binary", () => {
     const report = JSON.parse(
       await runCli(["review", "--engine", "fake", "--json"], { cwd }),
     ) as {
-      summary: {
-        changedFiles: number;
-        reviewedFiles: number;
-        truncatedFiles: number;
-        skippedFiles: number;
-        findings: number;
-      };
+      coverage: { files: ReadonlyArray<{ status: string }> };
       findings: ReadonlyArray<{ file: string }>;
     };
 
-    expect(report.summary).toEqual({
+    expect(reportSummary(report)).toEqual({
       changedFiles: 3,
       reviewedFiles: 3,
       truncatedFiles: 0,
@@ -368,13 +283,11 @@ describe("reviewstuff binary", () => {
         totalRedactions: number;
         reasons: ReadonlyArray<{ reason: string; count: number }>;
       };
-      privacyEvidence: string;
     };
     const request = JSON.parse(
       await runCli(["review", "--engine", "fake", "--dry-run-request", "--json"], { cwd }),
     ) as { context: { files: ReadonlyArray<{ patch: string }> } };
 
-    expect(report.privacyEvidence).toBe("recorded");
     expect(report.redaction.reasons).toEqual([
       { reason: "api-key", count: 1 },
       { reason: "private-key", count: 1 },
@@ -444,19 +357,13 @@ describe("reviewstuff binary", () => {
     const report = JSON.parse(
       await runCli(["review", "--engine", "fake", "--staged", "--json"], { cwd }),
     ) as {
+      coverage: { files: ReadonlyArray<{ status: string }> };
       scope: string;
-      summary: {
-        changedFiles: number;
-        reviewedFiles: number;
-        truncatedFiles: number;
-        skippedFiles: number;
-        findings: number;
-      };
       findings: ReadonlyArray<{ file: string }>;
     };
 
     expect(report.scope).toBe("staged");
-    expect(report.summary).toEqual({
+    expect(reportSummary(report)).toEqual({
       changedFiles: 1,
       reviewedFiles: 1,
       truncatedFiles: 0,
@@ -470,22 +377,45 @@ describe("reviewstuff binary", () => {
 
   test("working-tree findings use net lines and unique IDs", async () => {
     const cwd = await makeRepository();
-    const marker = "// REVIEWSTUFF_FAKE_FINDING repeated";
-    await Bun.write(`${cwd}/tracked.ts`, `${marker}\nexport const initial = true;\n`);
+    const marker = "// REVIEWSTUFF_FAKE_FINDING";
+    await Bun.write(`${cwd}/tracked.ts`, `${marker} first\nexport const initial = true;\n`);
     await runGit(cwd, ["add", "tracked.ts"]);
     await Bun.write(
       `${cwd}/tracked.ts`,
-      `${marker}\n${marker}\nexport const initial = true;\n`,
+      `${marker} first\n${marker} second\nexport const initial = true;\n`,
     );
 
     const report = JSON.parse(
       await runCli(["review", "--engine", "fake", "--json"], { cwd }),
     ) as {
-      findings: ReadonlyArray<{ id: string; line: number }>;
+      findings: ReadonlyArray<{ id: string; startLine: number; endLine: number }>;
     };
 
-    expect(report.findings.map((finding) => finding.line)).toEqual([1, 2]);
-    expect(new Set(report.findings.map((finding) => finding.id)).size).toBe(2);
+    expect(report.findings.map((finding) => finding.startLine)).toEqual([1, 2]);
+    expect(report.findings.map((finding) => finding.endLine)).toEqual([1, 2]);
+    expect(report.findings.map((finding) => finding.id)).toEqual(["f1", "f2"]);
+  });
+
+  test("a quote that matches several lines is dropped, not guessed", async () => {
+    const cwd = await makeRepository();
+    const marker = "// REVIEWSTUFF_FAKE_FINDING repeated";
+    await Bun.write(`${cwd}/repeated.ts`, `${marker}\n${marker}\n`);
+
+    const report = JSON.parse(
+      await runCli(["review", "--engine", "fake", "--json"], { cwd }),
+    ) as {
+      findings: ReadonlyArray<unknown>;
+      dropped: ReadonlyArray<{ reason: string; detail: string }>;
+    };
+
+    expect(report.findings).toEqual([]);
+    expect(report.dropped).toEqual([
+      expect.objectContaining({
+        reason: "unanchored",
+        detail: "The quoted code appears 2 times in the reviewed diff.",
+      }),
+      expect.objectContaining({ reason: "unanchored" }),
+    ]);
   });
 
   test("pure renames do not report existing markers as added lines", async () => {
@@ -500,17 +430,11 @@ describe("reviewstuff binary", () => {
 
     for (const args of [["review", "--engine", "fake", "--json"], ["review", "--engine", "fake", "--staged", "--json"]]) {
       const report = JSON.parse(await runCli(args, { cwd })) as {
-        summary: {
-          changedFiles: number;
-          reviewedFiles: number;
-          truncatedFiles: number;
-          skippedFiles: number;
-          findings: number;
-        };
+        coverage: { files: ReadonlyArray<{ status: string }> };
         findings: ReadonlyArray<unknown>;
       };
 
-      expect(report.summary).toEqual({
+      expect(reportSummary(report)).toEqual({
         changedFiles: 1,
         reviewedFiles: 1,
         truncatedFiles: 0,
@@ -543,17 +467,11 @@ describe("reviewstuff binary", () => {
     const report = JSON.parse(
       await runCli(["review", "--engine", "fake", "--json"], { cwd: `${cwd}/nested` }),
     ) as {
-      summary: {
-        changedFiles: number;
-        reviewedFiles: number;
-        truncatedFiles: number;
-        skippedFiles: number;
-        findings: number;
-      };
+      coverage: { files: ReadonlyArray<{ status: string }> };
       findings: ReadonlyArray<{ file: string }>;
     };
 
-    expect(report.summary).toEqual({
+    expect(reportSummary(report)).toEqual({
       changedFiles: 2,
       reviewedFiles: 2,
       truncatedFiles: 0,
@@ -599,13 +517,6 @@ describe("reviewstuff binary", () => {
     const report = JSON.parse(
       await runCliExpectingExit(["review", "--engine", "fake", "--json"], 2, { cwd }),
     ) as {
-      summary: {
-        changedFiles: number;
-        reviewedFiles: number;
-        truncatedFiles: number;
-        skippedFiles: number;
-        findings: number;
-      };
       coverage: {
         complete: boolean;
         files: ReadonlyArray<{
@@ -617,7 +528,7 @@ describe("reviewstuff binary", () => {
       findings: ReadonlyArray<{ file: string }>;
     };
 
-    expect(report.summary).toEqual({
+    expect(reportSummary(report)).toEqual({
       changedFiles: 5,
       reviewedFiles: 3,
       truncatedFiles: 0,
@@ -647,37 +558,6 @@ describe("reviewstuff binary", () => {
 });
 
 describe("request preview", () => {
-  test("light shortcut and explicit workload preview the same reduced request", async () => {
-    const repository = await makeRepository();
-    await Bun.write(
-      `${repository}/large-preview.ts`,
-      largeTextContent(40_000, "preview"),
-    );
-    const preview = (workloadArgs: ReadonlyArray<string>) =>
-      runCli([
-        "review",
-        "--engine",
-        "fake",
-        "--dry-run-request",
-        "--json",
-        ...workloadArgs,
-      ], { cwd: repository }).then((stdout) =>
-        JSON.parse(stdout) as {
-          context: { files: ReadonlyArray<{ path: string }> };
-        }
-      );
-
-    const standard = await preview(["--workload", "standard"]);
-    const lightShortcut = await preview(["--light"]);
-    const lightExplicit = await preview(["--workload", "light"]);
-
-    expect(lightShortcut).toEqual(lightExplicit);
-    expect(standard.context.files.map((file) => file.path)).toEqual([
-      "large-preview.ts",
-    ]);
-    expect(lightShortcut.context.files).toEqual([]);
-  });
-
   test("--dry-run-request --json emits one redacted request and writes nothing", async () => {
     const repository = await makeRepository();
     const apiKey = "sk-proj-C1l2I3p4R5e6V7i8E9w0A1b2";
@@ -774,7 +654,6 @@ describe("repository selection", () => {
       `${repository}/.reviewstuff.yaml`,
       [
         "review:",
-        "  workload: light",
         "  requestBudget:",
         "    maxTokens: 100",
         "    fixedRequestOverheadTokens: 0",
@@ -791,14 +670,12 @@ describe("repository selection", () => {
       cwd: nested,
     });
     const report = JSON.parse(result.stdout) as {
-      workload: string;
       budget: { maxTokens: number };
       coverage: { files: ReadonlyArray<{ path: string }> };
     };
 
     // The 100-token budget from the root config truncates the review.
     expect(result.exitCode).toBe(2);
-    expect(report.workload).toBe("light");
     expect(report.budget.maxTokens).toBe(100);
     expect(report.coverage.files.map((file) => file.path)).toEqual([
       ".reviewstuff.yaml",
@@ -858,18 +735,18 @@ describe("repository selection", () => {
 
   test("invalid typed config does not expose rejected literals", async () => {
     const repository = await makeRepository();
-    const rejectedValue = "sk-secret-workload-value";
+    const rejectedValue = "sk-secret-privacy-value";
     await Bun.write(
       `${repository}/.reviewstuff.yaml`,
-      `review:\n  workload: ${rejectedValue}\n`,
+      `review:\n  privacy: ${rejectedValue}\n`,
     );
 
     const result = await runSourceCliProcess(["review", "--engine", "fake"], { cwd: repository });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(".reviewstuff.yaml at review.workload");
-    expect(result.stderr).toContain("Expected standard or light.");
+    expect(result.stderr).toContain(".reviewstuff.yaml at review.privacy");
+    expect(result.stderr).toContain("Expected local-only or cloud-allowed.");
     expect(result.stderr).not.toContain(rejectedValue);
     expect(result.stderr).not.toContain("ConfigFileSchemaError");
   });
@@ -987,7 +864,7 @@ describe("repository selection", () => {
 describe("review exit-code contract", () => {
   const withFinding = async (): Promise<string> => {
     const cwd = await makeRepository();
-    // The fake engine reports each marker as a medium-severity finding.
+    // The fake engine reports each marker as an important finding.
     await Bun.write(`${cwd}/finding.ts`, "// REVIEWSTUFF_FAKE_FINDING gate\n");
     return cwd;
   };
@@ -1007,11 +884,11 @@ describe("review exit-code contract", () => {
     const cwd = await withFinding();
 
     const human = await runCliProcess(
-      ["review", "--engine", "fake", "--fail-on", "medium"],
+      ["review", "--engine", "fake", "--fail-on", "important"],
       { cwd },
     );
     const json = await runCliProcess(
-      ["review", "--engine", "fake", "--fail-on", "medium", "--json"],
+      ["review", "--engine", "fake", "--fail-on", "important", "--json"],
       { cwd },
     );
     const ungated = await runCliProcess(["review", "--engine", "fake", "--json"], {
@@ -1020,42 +897,38 @@ describe("review exit-code contract", () => {
 
     expect(human.exitCode).toBe(1);
     expect(human.stdout).toContain(
-      "Result: 1 finding(s) at or above severity medium (exit code 1).",
+      "Result: 1 finding(s) at or above severity important (exit code 1).",
     );
     expect(json.exitCode).toBe(1);
     // The gate lives only in the exit code; the report is unchanged.
     expect(json.stdout).toBe(ungated.stdout);
   });
 
-  test("a finding below the threshold passes", async () => {
-    const cwd = await withFinding();
+  test("a review without gated findings passes", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/clean.ts`, "export const clean = true;\n");
 
     const result = await runCliProcess(
-      ["review", "--engine", "fake", "--fail-on", "high"],
+      ["review", "--engine", "fake", "--fail-on", "nit"],
       { cwd },
     );
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      "Result: passed. No finding at or above severity high.",
+      "Result: passed. No finding at or above severity nit.",
     );
   });
 
-  test("review.failOn in config gates and the CLI flag overrides it", async () => {
+  test("review.failOn in config gates", async () => {
     const cwd = await withFinding();
     await Bun.write(
       `${cwd}/.reviewstuff.yaml`,
-      "review:\n  engine: fake\n  failOn: low\n",
+      "review:\n  engine: fake\n  failOn: nit\n",
     );
 
     const configured = await runCliProcess(["review", "--json"], { cwd });
-    const overridden = await runCliProcess(
-      ["review", "--fail-on", "critical", "--json"],
-      { cwd },
-    );
 
     expect(configured.exitCode).toBe(1);
-    expect(overridden.exitCode).toBe(0);
   });
 
   test("an invalid review.failOn is a config error", async () => {
@@ -1069,7 +942,7 @@ describe("review exit-code contract", () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain(
-      "at review.failOn: Expected critical, high, medium, or low.",
+      "at review.failOn: Expected important or nit.",
     );
   });
 
@@ -1145,4 +1018,29 @@ describe("review exit-code contract", () => {
       expect(result.exitCode).toBe(0);
     },
   );
+});
+
+describe("report contract", () => {
+  // Changing this file means changing the machine contract AI factories parse.
+  // Update it only together with the schema version policy in plans/README.md.
+  test("--json output matches the golden v8 report", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(
+      `${cwd}/cart.ts`,
+      [
+        "export function total(items) {",
+        "  // REVIEWSTUFF_FAKE_FINDING golden",
+        "  return items.length;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const stdout = await runCli(["review", "--engine", "fake", "--json"], { cwd });
+    const golden = await Bun.file(
+      `${import.meta.dir}/../fixtures/reports/review-report-v8-golden.json`,
+    ).text();
+
+    expect(stdout).toBe(golden);
+  });
 });

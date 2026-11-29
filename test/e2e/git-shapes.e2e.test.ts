@@ -7,14 +7,8 @@ import {
   runGit,
 } from "./cli-harness";
 
-interface CoverageReport {
-  readonly summary: {
-    readonly changedFiles: number;
-    readonly reviewedFiles: number;
-    readonly truncatedFiles: number;
-    readonly skippedFiles: number;
-    readonly findings: number;
-  };
+interface ReportJson {
+  readonly findings: ReadonlyArray<unknown>;
   readonly coverage: {
     readonly files: ReadonlyArray<{
       readonly path: string;
@@ -24,13 +18,38 @@ interface CoverageReport {
   };
 }
 
+interface CoverageReport extends ReportJson {
+  /** Counts derived from coverage, which the report does not repeat. */
+  readonly summary: {
+    readonly changedFiles: number;
+    readonly reviewedFiles: number;
+    readonly truncatedFiles: number;
+    readonly skippedFiles: number;
+    readonly findings: number;
+  };
+}
+
 const review = async (
   cwd: string,
   args: ReadonlyArray<string> = [],
-): Promise<CoverageReport> =>
-  JSON.parse(
+): Promise<CoverageReport> => {
+  const report = JSON.parse(
     await runCli(["review", "--engine", "fake", ...args, "--json"], { cwd }),
-  ) as CoverageReport;
+  ) as ReportJson;
+  const withStatus = (status: string) =>
+    report.coverage.files.filter((file) => file.status === status).length;
+
+  return {
+    ...report,
+    summary: {
+      changedFiles: report.coverage.files.length,
+      reviewedFiles: withStatus("reviewed"),
+      truncatedFiles: withStatus("truncated"),
+      skippedFiles: withStatus("skipped"),
+      findings: report.findings.length,
+    },
+  };
+};
 
 const reportedPaths = (report: CoverageReport): ReadonlyArray<string> =>
   report.coverage.files.map((file) => file.path);

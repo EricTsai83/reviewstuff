@@ -408,7 +408,7 @@ interface ReviewReportV8 {
   dropped: Array<{         // Verify 丟掉的候選；人類報告預設只顯示數量，--verbose 與 JSON 顯示全部
     title: string
     file: string
-    reason: "not-reproducible" | "does-not-break-intent" | "duplicate" | "out-of-scope" | "rule-excluded"
+    reason: "unanchored" | "duplicate" | "not-reproducible" | "does-not-break-intent" | "out-of-scope" | "rule-excluded"  // unanchored：snippet 在 diff 中找不到或不只一處
     detail: string
   }>
   recommendedTier?: {      // quick/standard 判斷需要更深的檢查時，建議用 reviewstuff 自己的 deep 重跑
@@ -583,16 +583,16 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | 一句話的 prompt | 依 §2.4「Finding：少而準、有證據」寫成的 rubric＋repo 規則 |
 | `ReviewFindingV1`（單一 line、message） | `ReviewFindingV2`（§5.4「Finding schema v2」） |
 | 無驗證 | Verify 階段 |
-| `workload: light/standard` 只調預算 | `quick/standard/deep` 三檔 |
+| `workload: light/standard` 只調預算（已於 2026-11-30 移除） | `quick/standard/deep` 三檔 |
 
 ### 6.3 現有 plans 的處置（2026-11-30）
 
 | 處置 | Plans |
 |---|---|
-| 已完成 | 053（diff 過大只跳過該檔，2026-11-30）、032（exit code 契約與 `--fail-on`，2026-11-30） |
+| 已完成 | 053（diff 過大只跳過該檔，2026-11-30）、032（exit code 契約與 `--fail-on`，2026-11-30）、057（report 與 finding 契約 v2，2026-11-30） |
 | 沿用 | 025、024（排除）、054、055（engines）、038、039、045、046（上手與文件） |
 | 改寫 | 020 改為「從 merge-base review 到工作樹」，併入原本的 021；056 依 §5.8「Eval」改為內部 harness |
-| 新增 | 057（report 與 finding 契約 v2）、058（Codex CLI engine）、059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
+| 新增 | 058（Codex CLI engine）、059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
 | 刪除 | 019（`--from`）、021（併入 020）、022（自動推斷 base）、023（`--path`）、048（`config show`）：沒有情境支撐 |
 
 ### 6.4 新 roadmap

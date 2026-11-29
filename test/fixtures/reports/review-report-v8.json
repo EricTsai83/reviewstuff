@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 8,
+  "verdict": "incomplete",
+  "tier": "standard",
+  "final": true,
+  "round": 1,
+  "roundLimitReached": false,
+  "counts": {
+    "important": 1,
+    "nit": 1,
+    "preExisting": 0,
+    "dismissed": 0
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "fingerprint": "0123456789abcdef",
+      "status": "new",
+      "severity": "important",
+      "category": "correctness",
+      "confidence": 0.9,
+      "title": "Reject expired coupons before applying the discount",
+      "body": "applyCoupon never checks expiresAt, so an expired coupon still reduces the total.",
+      "file": "src/current.ts",
+      "startLine": 8,
+      "endLine": 9,
+      "snippet": "if (coupon) {\n  total -= coupon.amount;"
+    },
+    {
+      "id": "f2",
+      "fingerprint": "fedcba9876543210",
+      "status": "new",
+      "severity": "nit",
+      "category": "maintainability",
+      "confidence": 0.6,
+      "title": "Name the discount constant",
+      "body": "The literal 0.1 hides that it is the member discount rate.",
+      "file": "src/current.ts",
+      "startLine": 12,
+      "endLine": 12,
+      "snippet": "total *= 0.1;"
+    }
+  ],
+  "dropped": [
+    {
+      "title": "Guard the null response",
+      "file": "src/partial.ts",
+      "reason": "unanchored",
+      "detail": "The quoted code does not appear in the reviewed diff."
+    }
+  ],
+  "scope": "working-tree",
+  "privacy": {
+    "mode": "cloud-allowed",
+    "transport": "cloud",
+    "decision": "allowed"
+  },
+  "coverage": {
+    "schemaVersion": 4,
+    "complete": false,
+    "files": [
+      {
+        "path": "src/current.ts",
+        "source": "working-tree",
+        "status": "reviewed",
+        "selectedHunks": 1,
+        "totalHunks": 1
+      },
+      {
+        "path": "src/partial.ts",
+        "source": "working-tree",
+        "status": "truncated",
+        "reason": "request-budget",
+        "selectedHunks": 1,
+        "totalHunks": 2
+      }
+    ]
+  },
+  "budget": {
+    "schemaVersion": 1,
+    "unit": "tokens",
+    "maxTokens": 64000,
+    "fixedRequestOverheadTokens": 1024,
+    "outputReserveTokens": 4096,
+    "selectedRequestTokens": 512,
+    "totalReservedTokens": 5632,
+    "fitsBudget": true
+  },
+  "redaction": {
+    "schemaVersion": 1,
+    "totalRedactions": 3,
+    "reasons": [
+      {
+        "reason": "api-key",
+        "count": 2
+      },
+      {
+        "reason": "private-key",
+        "count": 1
+      }
+    ]
+  }
+}

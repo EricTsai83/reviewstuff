@@ -11,7 +11,7 @@ import {
   make,
   resolveReviewConfig,
 } from "../../src/config/config-service";
-import { reviewWorkloadPresets } from "../../src/domain/workload";
+import { defaultRequestBudget } from "../../src/domain/request-budget";
 
 const pathService = Path.Path.pipe(
   Effect.provide(BunServices.layer),
@@ -68,11 +68,10 @@ describe("review config loading", () => {
     );
 
     expect(config).toEqual({
-      workload: "standard",
       privacy: "local-only",
       timeoutMs: 120_000,
       concurrency: 2,
-      requestBudget: reviewWorkloadPresets.standard.requestBudget,
+      requestBudget: defaultRequestBudget,
     });
   });
 
@@ -82,11 +81,10 @@ describe("review config loading", () => {
     ).pipe(Effect.runPromise);
 
     expect(config).toEqual({
-      workload: "standard",
       privacy: "local-only",
       timeoutMs: 120_000,
       concurrency: 2,
-      requestBudget: reviewWorkloadPresets.standard.requestBudget,
+      requestBudget: defaultRequestBudget,
     });
   });
 
@@ -94,7 +92,6 @@ describe("review config loading", () => {
     const config = await loadConfigWith(() =>
       Effect.succeed(`
 review:
-  workload: light
   privacy: cloud-allowed
   engine: fake
   provider: fake
@@ -109,7 +106,6 @@ review:
     ).pipe(Effect.runPromise);
 
     expect(config).toEqual({
-      workload: "light",
       privacy: "cloud-allowed",
       engine: "fake",
       provider: "fake",
@@ -161,10 +157,11 @@ review:
     ["unknown: true\n", [], "unknown root field"],
     ["review:\n  apiKey: secret\n", ["review"], "unknown review field"],
     ["review:\n  preset: quick\n", ["review"], "removed preset field"],
+    ["review:\n  workload: light\n", ["review"], "removed workload field"],
     [
-      "review:\n  workload: thorough\n",
-      ["review", "workload"],
-      "unsupported workload",
+      "review:\n  failOn: severe\n",
+      ["review", "failOn"],
+      "unsupported gate threshold",
     ],
     [
       "review:\n  privacy: implicit\n",
@@ -211,17 +208,17 @@ review:
   );
 
   test("schema error metadata never includes a rejected literal", async () => {
-    const rejectedValue = "sk-secret-workload";
+    const rejectedValue = "sk-secret-privacy";
     const error = await loadConfigWith(() =>
-      Effect.succeed(`review:\n  workload: ${rejectedValue}\n`)
+      Effect.succeed(`review:\n  privacy: ${rejectedValue}\n`)
     ).pipe(Effect.flip, Effect.runPromise);
 
     expect(error).toBeInstanceOf(ConfigFileSchemaError);
     if (!(error instanceof ConfigFileSchemaError)) {
       throw new Error("expected ConfigFileSchemaError");
     }
-    expect(error.fieldPath).toEqual(["review", "workload"]);
-    expect(error.constraint).toBe("Expected standard or light.");
+    expect(error.fieldPath).toEqual(["review", "privacy"]);
+    expect(error.constraint).toBe("Expected local-only or cloud-allowed.");
     expect(error.constraint).not.toContain(rejectedValue);
   });
 
@@ -244,95 +241,56 @@ review:
 });
 
 describe("review config resolution", () => {
-  test("uses the standard workload and orthogonal defaults when no config exists", () => {
+  test("uses the orthogonal defaults when no config exists", () => {
     expect(resolveReviewConfig(undefined)).toEqual({
-      workload: "standard",
       privacy: "local-only",
       timeoutMs: 120_000,
       concurrency: 2,
-      requestBudget: reviewWorkloadPresets.standard.requestBudget,
-    });
-    expect(resolveReviewConfig(undefined).privacy).toBe("local-only");
-  });
-
-  test("light changes only the request budget", () => {
-    const standard = resolveReviewConfig(undefined, { workload: "standard" });
-    const light = resolveReviewConfig(undefined, { workload: "light" });
-
-    expect(light.requestBudget.maxTokens).toBeLessThan(
-      standard.requestBudget.maxTokens,
-    );
-    expect(light.requestBudget.outputReserveTokens).toBeLessThan(
-      standard.requestBudget.outputReserveTokens,
-    );
-    expect({
-      privacy: light.privacy,
-      timeoutMs: light.timeoutMs,
-      concurrency: light.concurrency,
-      engine: light.engine,
-      provider: light.provider,
-      model: light.model,
-    }).toEqual({
-      privacy: standard.privacy,
-      timeoutMs: standard.timeoutMs,
-      concurrency: standard.concurrency,
-      engine: standard.engine,
-      provider: standard.provider,
-      model: standard.model,
+      requestBudget: defaultRequestBudget,
     });
   });
 
-  test("resolves workload defaults, config values, then CLI overrides", () => {
+  test("resolves defaults, config values, then CLI overrides", () => {
     expect(
       resolveReviewConfig(
         {
           review: {
-            workload: "light",
             privacy: "cloud-allowed",
             engine: "config-engine",
             provider: "config-provider",
             model: "config-model",
             timeoutMs: 45_000,
             concurrency: 3,
+            failOn: "nit",
           },
         },
         {
-          workload: "standard",
           privacy: "local-only",
           engine: "cli-engine",
           model: "cli-model",
+          failOn: "important",
         },
       ),
     ).toEqual({
-      workload: "standard",
       privacy: "local-only",
       engine: "cli-engine",
       provider: "config-provider",
       model: "cli-model",
       timeoutMs: 45_000,
       concurrency: 3,
-      requestBudget: reviewWorkloadPresets.standard.requestBudget,
+      failOn: "important",
+      requestBudget: defaultRequestBudget,
     });
   });
 
-  test("an explicit request budget remains observable independently of workload", () => {
+  test("an explicit request budget replaces the default", () => {
     const requestBudget = {
       maxTokens: 64_000,
       fixedRequestOverheadTokens: 1_024,
       outputReserveTokens: 4_096,
     };
 
-    expect(
-      resolveReviewConfig(
-        {
-          review: {
-            requestBudget,
-          },
-        },
-        { workload: "light" },
-      ),
-    ).toMatchObject({
-      workload: "light",
+    expect(resolveReviewConfig({ review: { requestBudget } })).toMatchObject({
       requestBudget,
     });
   });

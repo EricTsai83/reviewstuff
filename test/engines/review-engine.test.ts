@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import type { ReviewFindingV1 } from "../../src/domain/finding";
+import type { ReviewCandidateFinding } from "../../src/domain/finding";
 import {
   layer,
   ReviewEngine,
-  ReviewEngineFailure,
 } from "../../src/engines/review-engine";
 import {
   buildReviewRequestV1,
@@ -49,16 +48,15 @@ test("fake ReviewEngine produces deterministic findings from added marker lines"
       ].join("\n"),
     },
   ]);
-  const expected: ReadonlyArray<ReviewFindingV1> = [
+  const expected: ReadonlyArray<ReviewCandidateFinding> = [
     {
-      id: "fake-marker:src/example.ts:3:2c4700fe",
-      ruleId: "fake-marker",
-      severity: "medium",
+      file: "src/example.ts",
+      snippet: "const marker = 'REVIEWSTUFF_FAKE_FINDING';",
+      title: "Remove the fake finding marker",
+      body: "Deterministic fake finding marker detected.",
+      severity: "important",
       category: "correctness",
       confidence: 1,
-      message: "Deterministic fake finding marker detected.",
-      file: "src/example.ts",
-      line: 3,
     },
   ];
 
@@ -85,7 +83,9 @@ test("fake ReviewEngine counts added lines whose content starts with ++", async 
     },
   ]));
 
-  expect(findings.map((finding) => finding.line)).toEqual([4]);
+  expect(findings.map((finding) => finding.snippet)).toEqual([
+    "// REVIEWSTUFF_FAKE_FINDING",
+  ]);
 });
 
 test("fake ReviewEngine ignores markers outside added lines", async () => {
@@ -104,31 +104,14 @@ test("fake ReviewEngine ignores markers outside added lines", async () => {
   ).toEqual([]);
 });
 
-test("fake ReviewEngine maps invalid generated findings to a typed failure", async () => {
-  const error = await ReviewEngine.pipe(
-    Effect.flatMap((engine) =>
-      engine.review(
-        buildRequest([
-          {
-            path: "src/example.ts",
-            source: "working-tree",
-            patch: "+// REVIEWSTUFF_FAKE_FINDING missing-hunk",
-          },
-        ]),
-        {
-          concurrency: 1,
-          timeoutMilliseconds: 30_000,
-          maxOutputTokens: 16_384,
-        },
-      ),
-    ),
-    Effect.provide(layer),
-    Effect.flip,
-    Effect.runPromise,
-  );
-
-  expect(error).toBeInstanceOf(ReviewEngineFailure);
-  expect(error.message).toBe(
-    "Fake review engine produced an invalid finding.",
-  );
+test("fake ReviewEngine ignores markers outside a hunk", async () => {
+  expect(
+    await review(buildRequest([
+      {
+        path: "src/example.ts",
+        source: "working-tree",
+        patch: "+// REVIEWSTUFF_FAKE_FINDING missing-hunk",
+      },
+    ])),
+  ).toEqual([]);
 });

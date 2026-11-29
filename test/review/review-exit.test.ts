@@ -1,12 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import type { FindingSeverity, ReviewFindingV1 } from "../../src/domain/finding";
-import { decodeReviewReportV7, type ReviewReportV7 } from "../../src/domain/report";
-import type { ReviewFileCoverage } from "../../src/domain/review-file";
-import { decideReviewExit, isResourceSkip } from "../../src/review/review-exit";
+import type {
+  FindingSeverity,
+  ReviewFindingV2,
+} from "../../src/domain/finding";
+import {
+  countFindings,
+  decodeReviewReportV8,
+  deriveVerdict,
+  isCoverageComplete,
+  type ReviewReportV8,
+} from "../../src/domain/report";
+import {
+  isResourceSkip,
+  type ReviewFileCoverage,
+} from "../../src/domain/review-file";
+import { decideReviewExit } from "../../src/review/review-exit";
 
-const fixture = decodeReviewReportV7(
+const fixture = decodeReviewReportV8(
   await Bun.file(
-    new URL("../fixtures/reports/review-report-v7.json", import.meta.url),
+    new URL("../fixtures/reports/review-report-v8.json", import.meta.url),
   ).json(),
 );
 
@@ -18,41 +30,50 @@ const reviewed: ReviewFileCoverage = {
   totalHunks: 1,
 };
 
-const finding = (severity: FindingSeverity): ReviewFindingV1 => ({
-  id: `finding-${severity}`,
-  ruleId: "test",
+const finding = (severity: FindingSeverity, index = 1): ReviewFindingV2 => ({
+  id: `f${index}`,
+  fingerprint: `${index}`.padStart(16, "0"),
+  status: "new",
   severity,
   category: "correctness",
   confidence: 0.9,
-  message: "message",
+  title: "title",
+  body: "body",
   file: "src/current.ts",
-  line: 1,
+  startLine: index,
+  endLine: index,
+  snippet: "code",
 });
 
-// The decision reads only coverage files and findings, so the other report
-// invariants are not rebuilt here.
+/** Builds a consistent report so the decision reads real verdicts. */
 const report = (
   files: ReadonlyArray<ReviewFileCoverage>,
-  findings: ReadonlyArray<ReviewFindingV1> = [],
-): ReviewReportV7 => ({
-  ...fixture,
-  coverage: { ...fixture.coverage, files },
-  findings,
-});
+  findings: ReadonlyArray<ReviewFindingV2> = [],
+): ReviewReportV8 => {
+  const complete = isCoverageComplete(files);
+
+  return decodeReviewReportV8({
+    ...fixture,
+    verdict: deriveVerdict(complete, findings),
+    counts: countFindings(findings),
+    findings,
+    coverage: { ...fixture.coverage, complete, files },
+  });
+};
 
 describe("review exit decision", () => {
   test("passes a complete review without a threshold even with findings", () => {
-    expect(decideReviewExit(report([reviewed], [finding("critical")]), undefined))
+    expect(decideReviewExit(report([reviewed], [finding("important")]), undefined))
       .toEqual({ exitCode: 0, reason: "passed" });
   });
 
   test.each([
-    ["low", "low", 1],
-    ["medium", "low", 1],
-    ["critical", "high", 1],
-    ["high", "high", 1],
-    ["medium", "high", 0],
-    ["low", "critical", 0],
+    ["important", "important", 1],
+    ["important", "nit", 1],
+    ["nit", "nit", 1],
+    ["nit", "important", 0],
+    ["pre-existing", "nit", 0],
+    ["pre-existing", "important", 0],
   ] as const)(
     "a %s finding against --fail-on %s exits %d",
     (severity, failOn, exitCode) => {
@@ -63,16 +84,20 @@ describe("review exit decision", () => {
     },
   );
 
-  test("counts every finding at or above the threshold", () => {
+  test("counts every gated finding", () => {
     expect(
       decideReviewExit(
-        report([reviewed], [finding("high"), finding("critical"), finding("low")]),
-        "high",
+        report([reviewed], [
+          finding("important", 1),
+          finding("nit", 2),
+          finding("pre-existing", 3),
+        ]),
+        "nit",
       ),
     ).toEqual({
       exitCode: 1,
       reason: "gated-findings",
-      failOn: "high",
+      failOn: "nit",
       gatedFindings: 2,
     });
   });
@@ -104,8 +129,10 @@ describe("review exit decision", () => {
     };
 
     expect(
-      decideReviewExit(report([reviewed, oversized], [finding("critical")]), "low")
-        .exitCode,
+      decideReviewExit(
+        report([reviewed, oversized], [finding("important")]),
+        "important",
+      ).exitCode,
     ).toBe(2);
   });
 
@@ -116,9 +143,11 @@ describe("review exit decision", () => {
       status: "skipped",
       reason: "binary",
     };
+    const result = report([reviewed, binary]);
 
-    expect(decideReviewExit(report([reviewed, binary]), undefined).exitCode)
-      .toBe(0);
+    expect(result.verdict).toBe("no-issues");
+    expect(result.coverage.complete).toBe(true);
+    expect(decideReviewExit(result, undefined).exitCode).toBe(0);
   });
 
   test.each([
@@ -132,5 +161,17 @@ describe("review exit decision", () => {
     expect(
       isResourceSkip({ path: "file", source: "working-tree", ...shape }),
     ).toBe(expected);
+  });
+});
+
+describe("verdict", () => {
+  test("a pre-existing finding still means issues were found", () => {
+    expect(deriveVerdict(true, [finding("pre-existing")])).toBe("issues-found");
+  });
+
+  test("dismissed findings do not count as issues", () => {
+    expect(
+      deriveVerdict(true, [{ ...finding("important"), status: "dismissed" }]),
+    ).toBe("no-issues");
   });
 });

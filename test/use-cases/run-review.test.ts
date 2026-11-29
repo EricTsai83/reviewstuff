@@ -262,7 +262,7 @@ test("runReview selects OpenAI through the registry and uses a fake transport", 
           gitTextFile(
             "src/example.ts",
             "working-tree",
-            "@@ -0,0 +1 @@\n+changed();\n",
+            "@@ -0,0 +1 @@\n+void saveResult();\n",
           ),
         ],
       }),
@@ -305,7 +305,10 @@ test("runReview selects OpenAI through the registry and uses a fake transport", 
     transport: "cloud",
     decision: "allowed",
   });
-  expect(report.findings).toHaveLength(1);
+  // The line comes from locating the quoted code in the diff.
+  expect(report.findings).toMatchObject([
+    { id: "f1", file: "src/example.ts", startLine: 1, endLine: 1 },
+  ]);
 });
 
 test("real registry refuses local-only OpenAI before credential or transport work", async () => {
@@ -454,7 +457,6 @@ test("runReview builds the normalized request before invoking the engine", async
   await runReview({
     scope: "working-tree",
     configOverrides: {
-      workload: "light",
       model: "fake-reviewer-v1",
       concurrency: 1,
     },
@@ -476,79 +478,12 @@ test("runReview builds the normalized request before invoking the engine", async
   });
   expect(receivedExecution).toMatchObject({
     concurrency: 1,
-    maxOutputTokens: 8_192,
+    maxOutputTokens: 16_384,
   });
   // The engine deadline is strictly inside the review deadline so a provider
   // timeout surfaces as an engine error rather than the generic review timeout.
   expect(receivedExecution?.timeoutMilliseconds).toBeLessThan(120_000);
   expect(receivedExecution?.timeoutMilliseconds).toBeGreaterThan(119_000);
-});
-
-test("light reduces selected context without changing selection ordering", async () => {
-  // Ordinary code lines, not one long opaque token: redaction now runs before
-  // the budget, and an oversized token would be replaced before it is measured.
-  const patch = (name: string) =>
-    [
-      "@@ -0,0 +1,250 @@",
-      ...Array.from(
-        { length: 250 },
-        (_unused, index) =>
-          `+export const ${name}${index} = "review budget sample line ${index}";`,
-      ),
-      "",
-    ].join("\n");
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFile("src/b.ts", "working-tree", patch("b")),
-          gitTextFile("src/a.ts", "working-tree", patch("a")),
-        ],
-      }),
-  });
-  const received: Array<ReviewRequestV1> = [];
-  const executions: Array<ReviewEngineExecution> = [];
-  const engine = registryWithEngine({
-    transport: "local",
-    review: (request, execution) =>
-      Effect.sync(() => {
-        received.push(request);
-        executions.push(execution);
-        return [];
-      }),
-  });
-  const provided = Layer.mergeAll(git, config, engine);
-
-  const standard = await runReview({
-    scope: "working-tree",
-    configOverrides: { workload: "standard" },
-  }).pipe(Effect.provide(provided), Effect.runPromise);
-  const light = await runReview({
-    scope: "working-tree",
-    configOverrides: { workload: "light" },
-  }).pipe(Effect.provide(provided), Effect.runPromise);
-
-  expect(standard.workload).toBe("standard");
-  expect(light.workload).toBe("light");
-  expect(standard.budget.maxTokens).toBe(128_000);
-  expect(light.budget.maxTokens).toBe(32_000);
-  expect(received[0]?.context.files.map((file) => file.path)).toEqual([
-    "src/a.ts",
-    "src/b.ts",
-  ]);
-  expect(received[1]?.context.files.map((file) => file.path)).toEqual([
-    "src/a.ts",
-  ]);
-  expect(executions.map(({ concurrency, maxOutputTokens }) => ({
-    concurrency,
-    maxOutputTokens,
-  }))).toEqual([
-    { concurrency: 2, maxOutputTokens: 16_384 },
-    { concurrency: 2, maxOutputTokens: 8_192 },
-  ]);
-  for (const execution of executions) {
-    expect(execution.timeoutMilliseconds).toBeLessThan(120_000);
-  }
 });
 
 test("preview returns the exact redacted request without invoking the engine", async () => {
@@ -720,23 +655,22 @@ test("runReview produces deterministic findings from added marker lines", async 
   );
 
   expect(report).toMatchObject({
-    schemaVersion: 7,
+    schemaVersion: 8,
+    verdict: "issues-found",
+    tier: "standard",
+    final: true,
+    round: 1,
+    roundLimitReached: false,
+    counts: { important: 1, nit: 0, preExisting: 0, dismissed: 0 },
+    dropped: [],
     scope: "working-tree",
     privacy: {
       mode: "local-only",
       transport: "local",
       decision: "allowed",
     },
-    workload: "standard",
-    summary: {
-      changedFiles: 1,
-      reviewedFiles: 1,
-      truncatedFiles: 0,
-      skippedFiles: 0,
-      findings: 1,
-    },
     coverage: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       complete: true,
       files: [
         {
@@ -750,14 +684,17 @@ test("runReview produces deterministic findings from added marker lines", async 
     },
     findings: [
       {
-        id: "fake-marker:src/example.ts:3:2c4700fe",
-        ruleId: "fake-marker",
-        severity: "medium",
+        id: "f1",
+        status: "new",
+        severity: "important",
         category: "correctness",
         confidence: 1,
-        message: "Deterministic fake finding marker detected.",
+        title: "Remove the fake finding marker",
+        body: "Deterministic fake finding marker detected.",
         file: "src/example.ts",
-        line: 3,
+        startLine: 3,
+        endLine: 3,
+        snippet: "const marker = 'REVIEWSTUFF_FAKE_FINDING';",
       },
     ],
   });
@@ -770,7 +707,7 @@ test("runReview produces deterministic findings from added marker lines", async 
   });
 });
 
-test("finding IDs do not change when the same patch is staged", async () => {
+test("fingerprints do not change when the same patch is staged", async () => {
   const review = (source: "staged" | "working-tree") =>
     runReview({ scope: "working-tree" }).pipe(
       Effect.provide(Layer.merge(
@@ -788,14 +725,14 @@ test("finding IDs do not change when the same patch is staged", async () => {
         }),
         services,
       )),
-      Effect.map((report) => report.findings[0]?.id),
+      Effect.map((report) => report.findings[0]?.fingerprint),
       Effect.runPromise,
     );
 
   expect(await review("working-tree")).toBe(await review("staged"));
 });
 
-test("runReview reports deterministic incomplete coverage", async () => {
+test("a skipped binary file keeps the coverage complete", async () => {
   const report = await runReview({ scope: "working-tree" }).pipe(
     Effect.provide(Layer.merge(
       makeGit({
@@ -821,16 +758,10 @@ test("runReview reports deterministic incomplete coverage", async () => {
     Effect.runPromise,
   );
 
-  expect(report.summary).toEqual({
-    changedFiles: 2,
-    reviewedFiles: 1,
-    truncatedFiles: 0,
-    skippedFiles: 1,
-    findings: 0,
-  });
+  expect(report.verdict).toBe("no-issues");
   expect(report.coverage).toEqual({
-    schemaVersion: 3,
-    complete: false,
+    schemaVersion: 4,
+    complete: true,
     files: [
       {
         path: "assets/image.dat",
@@ -914,13 +845,8 @@ test("runReview sends only budget-selected hunks and reports the same coverage",
       patch: secondSmallHunk,
     },
   ]);
-  expect(report.summary).toEqual({
-    changedFiles: 4,
-    reviewedFiles: 1,
-    truncatedFiles: 1,
-    skippedFiles: 2,
-    findings: 0,
-  });
+  expect(report.verdict).toBe("incomplete");
+  expect(report.coverage.complete).toBe(false);
   expect(
     report.coverage.files.map(({ path, status }) => ({ path, status })),
   ).toEqual([
@@ -958,7 +884,8 @@ test("runReview skips the engine when no hunk fits the request budget", async ()
     scope: "staged",
     configOverrides: {
       requestBudget: {
-        maxTokens: 1_000,
+        // The request envelope alone estimates at about 1,100 tokens.
+        maxTokens: 1_600,
         fixedRequestOverheadTokens: 0,
         outputReserveTokens: 100,
       },
@@ -1145,7 +1072,7 @@ test("redaction runs before the budget so the sent payload stays inside it", asy
   });
 });
 
-test.each([1_500, 3_000, 6_000, 12_000, 128_000])(
+test.each([2_100, 3_000, 6_000, 12_000, 128_000])(
   "a secret never reaches the engine at a %d token budget",
   async (maxTokens) => {
     const secret = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";

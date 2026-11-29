@@ -40,7 +40,7 @@ fingerprint 與狀態。**不另存 diff 或原始碼**（上一輪 report 裡�
 不寫 migration（寫進 `plans/README.md` 的版本政策）。
 
 **In:** `review.maxRounds` config 欄位與從舊側讀設定檔（024 之後可共用同一個讀取函式）、新的 semantic service（跨輪狀態），檔案操作經過 `platform/`；狀態 schema 與 decoder；上述規則的純函式；
-run-review 接上狀態；057 的 `round`、`roundLimitReached`、`status` 改由狀態計算；寫入用暫存檔加 rename，避免
+run-review 接上狀態；report 的 `round`、`roundLimitReached`、finding 的 `status` 改由狀態計算（目前固定為 1、false、`new`）；寫入用暫存檔加 rename，避免
 同時執行時寫壞。
 **Out:** `dismiss`（060）、第二輪起只送新 diff 給模型（M3）、手動重設輪數的指令、清理舊 branch 的狀態。
 

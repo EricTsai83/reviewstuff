@@ -27,7 +27,7 @@ reviewstuff review --base main --json   # f1 不再出現在 findings，counts.d
 detached HEAD。
 
 **In:** `dismiss` 指令（human 與 `--json` 輸出）、狀態 schema 加入 dismiss 紀錄、review 套用 dismiss、
-report 的 `dismissed` 清單（optional key，依 057 的規則不 bump 版本）。
+report 的 `dismissed` 清單（optional key，依 `plans/README.md` 的版本政策不 bump 版本）。
 **Out:** 取消 dismiss、跨 branch 共用的 dismiss、把 dismiss 變成規則檔（M3 規則系統）、Pre-existing 的處理（M4）。
 
 **Steps:** 先寫套用 dismiss 的純函式測試；再加指令與狀態寫入；最後 e2e：dismiss 後下一輪不再出現、

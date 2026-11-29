@@ -1,5 +1,5 @@
 import type { ReviewFileCoverage } from "../domain/review-file";
-import type { ReviewReportV7 } from "../domain/report";
+import type { ReviewReportV8 } from "../domain/report";
 
 const terminalControlCharacter = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
 /**
@@ -50,7 +50,7 @@ const renderTruncatedFile = (
 ): string =>
   `- ${escapeTerminalText(file.path)} [${escapeTerminalText(file.source)}] — ${file.selectedHunks} of ${file.totalHunks} hunks selected (request budget)`;
 
-const renderRedaction = (report: ReviewReportV7): ReadonlyArray<string> => {
+const renderRedaction = (report: ReviewReportV8): ReadonlyArray<string> => {
   if (report.redaction.totalRedactions === 0) {
     return [];
   }
@@ -64,47 +64,57 @@ const renderRedaction = (report: ReviewReportV7): ReadonlyArray<string> => {
   ];
 };
 
-const renderBudget = (report: ReviewReportV7): string =>
-  `Review workload: ${report.workload}. Request budget: ${report.budget.totalReservedTokens} of ${report.budget.maxTokens} tokens reserved (${report.budget.selectedRequestTokens} selected request, ${report.budget.fixedRequestOverheadTokens} fixed overhead, ${report.budget.outputReserveTokens} output reserve).`;
+const renderBudget = (report: ReviewReportV8): string =>
+  `Request budget: ${report.budget.totalReservedTokens} of ${report.budget.maxTokens} tokens reserved (${report.budget.selectedRequestTokens} selected request, ${report.budget.fixedRequestOverheadTokens} fixed overhead, ${report.budget.outputReserveTokens} output reserve).`;
 
-export const renderJsonReport = (report: ReviewReportV7): string =>
+export const renderJsonReport = (report: ReviewReportV8): string =>
   escapeJsonText(JSON.stringify(report, undefined, 2));
 
-export const renderTerminalReport = (report: ReviewReportV7): string => {
-  if (report.summary.changedFiles === 0) {
+const renderFinding = (
+  finding: ReviewReportV8["findings"][number],
+): ReadonlyArray<string> => {
+  const lines = finding.startLine === finding.endLine
+    ? `${finding.startLine}`
+    : `${finding.startLine}-${finding.endLine}`;
+
+  return [
+    `- ${escapeTerminalText(finding.id)} ${escapeTerminalText(finding.file)}:${lines} [${finding.severity}/${finding.category}] ${escapeTerminalText(finding.title)}`,
+    `    ${escapeTerminalText(finding.body)}`,
+  ];
+};
+
+const renderFindingSummary = (report: ReviewReportV8, reviewedFiles: number) => {
+  if (report.findings.length === 0) {
+    return `Reviewed ${reviewedFiles} changed file(s). No findings.`;
+  }
+
+  const { important, nit, preExisting } = report.counts;
+  return `Found ${report.findings.length} finding(s) in ${reviewedFiles} reviewed file(s): ${important} important, ${nit} nit, ${preExisting} pre-existing.`;
+};
+
+const renderDropped = (report: ReviewReportV8): ReadonlyArray<string> =>
+  report.dropped.length === 0 ? [] : [
+    "",
+    `Dropped ${report.dropped.length} candidate finding(s):`,
+    ...report.dropped.map((item) =>
+      `- ${escapeTerminalText(item.file)} — ${escapeTerminalText(item.title)} (${item.reason}: ${escapeTerminalText(item.detail)})`
+    ),
+  ];
+
+export const renderTerminalReport = (report: ReviewReportV8): string => {
+  const files = report.coverage.files;
+  if (files.length === 0) {
     return ["No changes to review.", "", renderBudget(report)].join("\n");
   }
 
-  const findings = report.findings.map(
-    (finding) =>
-      `${escapeTerminalText(finding.file)}:${finding.line} [${escapeTerminalText(finding.severity)}/${escapeTerminalText(finding.category)} confidence=${finding.confidence}] ${escapeTerminalText(finding.message)} (${escapeTerminalText(finding.ruleId)})`,
-  );
-
-  const reviewSummaryText =
-    report.findings.length === 0
-      ? `Reviewed ${report.summary.reviewedFiles} changed file(s). No findings.`
-      : [
-          ...findings,
-          "",
-          `Found ${report.summary.findings} finding(s) in ${report.summary.reviewedFiles} reviewed file(s).`,
-        ].join("\n");
-
-  if (report.coverage.complete) {
-    return [
-      reviewSummaryText,
-      "",
-      ...renderRedaction(report),
-      renderBudget(report),
-    ].join("\n");
-  }
-
-  const truncatedFiles = report.coverage.files.filter(
+  const reviewedFiles = files.filter((file) => file.status === "reviewed").length;
+  const truncatedFiles = files.filter(
     (
       file,
     ): file is Extract<ReviewFileCoverage, { readonly status: "truncated" }> =>
       file.status === "truncated",
   );
-  const skippedFiles = report.coverage.files.filter(
+  const skippedFiles = files.filter(
     (
       file,
     ): file is Extract<ReviewFileCoverage, { readonly status: "skipped" }> =>
@@ -112,15 +122,21 @@ export const renderTerminalReport = (report: ReviewReportV7): string => {
   );
 
   return [
-    reviewSummaryText,
+    ...report.findings.flatMap(renderFinding),
+    ...(report.findings.length === 0 ? [] : [""]),
+    renderFindingSummary(report, reviewedFiles),
+    ...renderDropped(report),
     "",
-    `Review coverage incomplete: fully reviewed ${report.summary.reviewedFiles}, truncated ${report.summary.truncatedFiles}, and skipped ${report.summary.skippedFiles} of ${report.summary.changedFiles} changed file(s).`,
+    ...(report.coverage.complete ? [] : [
+      `Review coverage incomplete: fully reviewed ${reviewedFiles}, truncated ${truncatedFiles.length}, and skipped ${skippedFiles.length} of ${files.length} changed file(s).`,
+    ]),
     ...(truncatedFiles.length === 0
       ? []
       : ["Truncated file(s):", ...truncatedFiles.map(renderTruncatedFile)]),
-    ...(skippedFiles.length === 0 ? [] : ["Skipped file(s):"]),
-    ...skippedFiles.map(renderSkippedFile),
-    "",
+    ...(skippedFiles.length === 0
+      ? []
+      : ["Skipped file(s):", ...skippedFiles.map(renderSkippedFile)]),
+    ...(report.coverage.complete && skippedFiles.length === 0 ? [] : [""]),
     ...renderRedaction(report),
     renderBudget(report),
   ].join("\n");

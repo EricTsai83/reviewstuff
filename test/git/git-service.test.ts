@@ -27,6 +27,7 @@ import {
   type Service,
   layer as commandRunnerLayer,
 } from "../../src/platform/command-runner";
+import { reportSummary } from "../e2e/cli-harness";
 import { gitResult, makeGitRunnerFixture } from "./git-runner-fixture";
 
 const detectRepository = ["rev-parse", "--is-inside-work-tree"] as const;
@@ -694,13 +695,7 @@ describe("GitService temporary repository integration", () => {
       Effect.runPromise,
     );
     const report = JSON.parse(cliResult.stdout) as {
-      readonly summary: {
-        readonly changedFiles: number;
-        readonly reviewedFiles: number;
-        readonly truncatedFiles: number;
-        readonly skippedFiles: number;
-        readonly findings: number;
-      };
+      readonly findings: ReadonlyArray<unknown>;
       readonly coverage: {
         readonly complete: boolean;
         readonly files: ReadonlyArray<{
@@ -718,7 +713,7 @@ describe("GitService temporary repository integration", () => {
 
     // A file skipped for a resource limit leaves the conclusion untrustworthy.
     expect(cliResult.exitCode).toBe(2);
-    expect(report.summary).toEqual({
+    expect(reportSummary(report)).toEqual({
       changedFiles: 4,
       reviewedFiles: 2,
       truncatedFiles: 0,

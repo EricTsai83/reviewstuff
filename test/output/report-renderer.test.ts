@@ -1,108 +1,116 @@
 import { expect, test } from "bun:test";
-import type { ReviewReport } from "../../src/domain/report";
+import type { ReviewFindingV2 } from "../../src/domain/finding";
+import {
+  decodeReviewReportV8,
+  type ReviewReport,
+} from "../../src/domain/report";
+import type { ReviewFileCoverage } from "../../src/domain/review-file";
 import {
   renderJsonReport,
   renderTerminalReport,
 } from "../../src/output/report-renderer";
 
-test("terminal reports escape control characters in untrusted fields", () => {
-  const report: ReviewReport = {
-    schemaVersion: 7,
-    scope: "working-tree",
-    privacy: {
-      mode: "local-only",
-      transport: "local",
-      decision: "allowed",
-    },
-    privacyEvidence: "recorded",
-    workload: "standard",
-    summary: {
-      changedFiles: 1,
-      reviewedFiles: 1,
-      truncatedFiles: 0,
-      skippedFiles: 0,
-      findings: 1,
-    },
-    coverage: {
-      schemaVersion: 3,
-      complete: true,
-      files: [
-        {
-          path: "src/unsafe\u001b[31m.ts",
-          source: "working-tree",
-          status: "reviewed",
-          selectedHunks: 1,
-          totalHunks: 1,
-        },
-      ],
-    },
-    budget: {
-      schemaVersion: 1,
-      unit: "tokens",
-      maxTokens: 128_000,
-      fixedRequestOverheadTokens: 2_048,
-      outputReserveTokens: 16_384,
-      selectedRequestTokens: 512,
-      totalReservedTokens: 18_944,
-      fitsBudget: true,
-    },
-    redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
-    findings: [
-      {
-        id: "finding-1",
-        ruleId: "fake-marker",
-        severity: "medium",
-        category: "correctness",
-        confidence: 1,
-        message: "unsafe\nmessage\u001b]52;c;clipboard\u0007",
-        file: "src/unsafe\u001b[31m.ts",
-        line: 1,
-      },
-    ],
-  };
+const fixture = decodeReviewReportV8(
+  await Bun.file(
+    new URL("../fixtures/reports/review-report-v8.json", import.meta.url),
+  ).json(),
+);
 
-  const output = renderTerminalReport(report);
-
-  expect(output).toContain("src/unsafe\\u001b[31m.ts:1");
-  expect(output).toContain("[medium/correctness confidence=1]");
-  expect(output).toContain("unsafe\\u000amessage\\u001b]52;c;clipboard\\u0007");
-  expect(output).not.toContain("\u001b");
-  expect(output).not.toContain("\u0007");
-
-  const jsonFinding = JSON.parse(renderJsonReport(report)) as {
-    findings: ReadonlyArray<{
-      severity: string;
-      category: string;
-      confidence: number;
-    }>;
-  };
-  expect(jsonFinding.findings[0]).toMatchObject({
-    severity: "medium",
-    category: "correctness",
-    confidence: 1,
-  });
+const reviewed = (path: string): ReviewFileCoverage => ({
+  path,
+  source: "working-tree",
+  status: "reviewed",
+  selectedHunks: 1,
+  totalHunks: 1,
 });
 
-test("terminal reports incomplete coverage and skip reasons", () => {
-  const report: ReviewReport = {
-    schemaVersion: 7,
-    scope: "working-tree",
-    privacy: {
-      mode: "local-only",
-      transport: "local",
-      decision: "allowed",
-    },
-    privacyEvidence: "recorded",
-    workload: "light",
-    summary: {
-      changedFiles: 4,
-      reviewedFiles: 0,
-      truncatedFiles: 1,
-      skippedFiles: 3,
-      findings: 0,
-    },
+const finding = (overrides: Partial<ReviewFindingV2> = {}): ReviewFindingV2 => ({
+  id: "f1",
+  fingerprint: "0123456789abcdef",
+  status: "new",
+  severity: "important",
+  category: "correctness",
+  confidence: 1,
+  title: "Reject expired coupons",
+  body: "An expired coupon still reduces the total.",
+  file: "src/coupon.ts",
+  startLine: 42,
+  endLine: 47,
+  snippet: "if (coupon) {",
+  ...overrides,
+});
+
+// The renderer trusts the decoded contract, so these reports only set the
+// fields each test reads.
+const report = (overrides: Partial<ReviewReport> = {}): ReviewReport => ({
+  ...fixture,
+  verdict: "no-issues",
+  counts: { important: 0, nit: 0, preExisting: 0, dismissed: 0 },
+  findings: [],
+  dropped: [],
+  coverage: { schemaVersion: 4, complete: true, files: [reviewed("src/coupon.ts")] },
+  redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
+  ...overrides,
+});
+
+test("terminal reports list findings with computed line ranges and counts", () => {
+  const output = renderTerminalReport(report({
+    verdict: "issues-found",
+    counts: { important: 1, nit: 1, preExisting: 0, dismissed: 0 },
+    findings: [
+      finding(),
+      finding({
+        id: "f2",
+        fingerprint: "fedcba9876543210",
+        severity: "nit",
+        category: "maintainability",
+        title: "Name the constant",
+        startLine: 50,
+        endLine: 50,
+      }),
+    ],
+  }));
+
+  expect(output).toContain(
+    "- f1 src/coupon.ts:42-47 [important/correctness] Reject expired coupons",
+  );
+  expect(output).toContain("    An expired coupon still reduces the total.");
+  expect(output).toContain(
+    "- f2 src/coupon.ts:50 [nit/maintainability] Name the constant",
+  );
+  expect(output).toContain(
+    "Found 2 finding(s) in 1 reviewed file(s): 1 important, 1 nit, 0 pre-existing.",
+  );
+});
+
+test("terminal reports escape control characters in untrusted fields", () => {
+  const output = renderTerminalReport(report({
+    verdict: "issues-found",
+    counts: { important: 1, nit: 0, preExisting: 0, dismissed: 0 },
+    findings: [finding({
+      file: "src/unsafe\u001b[31m.ts",
+      title: "unsafe\nmessage\u001b]52;c;clipboard\u0007",
+      body: "body\u001b[2J",
+    })],
     coverage: {
-      schemaVersion: 3,
+      schemaVersion: 4,
+      complete: true,
+      files: [reviewed("src/unsafe\u001b[31m.ts")],
+    },
+  }));
+
+  expect(output).toContain("src/unsafe\\u001b[31m.ts:42-47");
+  expect(output).toContain("unsafe\\u000amessage\\u001b]52;c;clipboard\\u0007");
+  expect(output).toContain("body\\u001b[2J");
+  expect(output).not.toContain("\u001b");
+  expect(output).not.toContain("\u0007");
+});
+
+test("terminal reports incomplete coverage and every skip reason", () => {
+  const output = renderTerminalReport(report({
+    verdict: "incomplete",
+    coverage: {
+      schemaVersion: 4,
       complete: false,
       files: [
         {
@@ -132,26 +140,20 @@ test("terminal reports incomplete coverage and skip reasons", () => {
           status: "skipped",
           reason: "unsupported-diff",
         },
+        {
+          path: "src/budget.ts",
+          source: "working-tree",
+          status: "skipped",
+          reason: "request-budget",
+          selectedHunks: 0,
+          totalHunks: 3,
+        },
       ],
     },
-    budget: {
-      schemaVersion: 1,
-      unit: "tokens",
-      maxTokens: 128_000,
-      fixedRequestOverheadTokens: 2_048,
-      outputReserveTokens: 16_384,
-      selectedRequestTokens: 256,
-      totalReservedTokens: 18_688,
-      fitsBudget: true,
-    },
-    redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
-    findings: [],
-  };
-
-  const output = renderTerminalReport(report);
+  }));
 
   expect(output).toContain(
-    "Review coverage incomplete: fully reviewed 0, truncated 1, and skipped 3 of 4",
+    "Review coverage incomplete: fully reviewed 0, truncated 1, and skipped 4 of 5 changed file(s).",
   );
   expect(output).toContain(
     "src/partial.ts [working-tree] — 1 of 2 hunks selected (request budget)",
@@ -163,174 +165,81 @@ test("terminal reports incomplete coverage and skip reasons", () => {
   expect(output).toContain(
     "src/odd.ts [working-tree] — diff output could not be attributed to this file",
   );
+  expect(output).toContain(
+    "src/budget.ts [working-tree] — 0 of 3 hunks selected (request budget)",
+  );
   expect(output).not.toContain("\u001b");
-  expect(output).toContain("Review workload: light.");
-  expect(output).toContain("Request budget: 18688 of 128000 tokens reserved");
+  expect(output).toContain("Request budget: 5632 of 64000 tokens reserved");
 });
 
-test("terminal reports files skipped by the request budget", () => {
-  const report: ReviewReport = {
-    schemaVersion: 7,
-    scope: "staged",
-    privacy: {
-      mode: "local-only",
-      transport: "local",
-      decision: "allowed",
-    },
-    privacyEvidence: "recorded",
-    workload: "standard",
-    summary: {
-      changedFiles: 1,
-      reviewedFiles: 0,
-      truncatedFiles: 0,
-      skippedFiles: 1,
-      findings: 0,
-    },
+test("a skipped binary file is listed without calling the review incomplete", () => {
+  const output = renderTerminalReport(report({
     coverage: {
-      schemaVersion: 3,
-      complete: false,
-      files: [{
-        path: "src/oversized.ts",
-        source: "staged",
-        status: "skipped",
-        reason: "request-budget",
-        selectedHunks: 0,
-        totalHunks: 1,
-      }],
+      schemaVersion: 4,
+      complete: true,
+      files: [
+        reviewed("src/coupon.ts"),
+        { path: "image.png", source: "untracked", status: "skipped", reason: "binary" },
+      ],
     },
-    budget: {
-      schemaVersion: 1,
-      unit: "tokens",
-      maxTokens: 1_000,
-      fixedRequestOverheadTokens: 500,
-      outputReserveTokens: 400,
-      selectedRequestTokens: 0,
-      totalReservedTokens: 900,
-      fitsBudget: true,
-    },
-    redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
-    findings: [],
-  };
+  }));
 
-  expect(renderTerminalReport(report)).toContain(
-    "src/oversized.ts [staged] — 0 of 1 hunks selected (request budget)",
+  expect(output).toContain("Reviewed 1 changed file(s). No findings.");
+  expect(output).toContain("image.png [untracked] — binary file");
+  expect(output).not.toContain("incomplete");
+});
+
+test("terminal reports list dropped candidates with their reason", () => {
+  const output = renderTerminalReport(report({
+    dropped: [{
+      title: "Guard the null response",
+      file: "src/api.ts",
+      reason: "unanchored",
+      detail: "The quoted code does not appear in the reviewed diff.",
+    }],
+  }));
+
+  expect(output).toContain("Dropped 1 candidate finding(s):");
+  expect(output).toContain(
+    "- src/api.ts — Guard the null response (unanchored: The quoted code does not appear in the reviewed diff.)",
   );
 });
 
 test("terminal reports state redaction only when the payload carried it", () => {
-  const base: ReviewReport = {
-    schemaVersion: 7,
-    scope: "working-tree",
-    privacy: { mode: "cloud-allowed", transport: "cloud", decision: "allowed" },
-    privacyEvidence: "recorded",
-    workload: "standard",
-    summary: {
-      changedFiles: 1,
-      reviewedFiles: 1,
-      truncatedFiles: 0,
-      skippedFiles: 0,
-      findings: 0,
-    },
-    coverage: {
-      schemaVersion: 3,
-      complete: true,
-      files: [{
-        path: "src/keys.ts",
-        source: "working-tree",
-        status: "reviewed",
-        selectedHunks: 1,
-        totalHunks: 1,
-      }],
-    },
-    budget: {
-      schemaVersion: 1,
-      unit: "tokens",
-      maxTokens: 128_000,
-      fixedRequestOverheadTokens: 100,
-      outputReserveTokens: 16_384,
-      selectedRequestTokens: 200,
-      totalReservedTokens: 16_684,
-      fitsBudget: true,
-    },
-    redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
-    findings: [],
-  };
-
-  expect(renderTerminalReport(base)).not.toContain("Redacted");
+  expect(renderTerminalReport(report())).not.toContain("Redacted");
   expect(
-    renderTerminalReport({
-      ...base,
+    renderTerminalReport(report({
       redaction: {
         schemaVersion: 1,
-        totalRedactions: 3,
-        reasons: [
-          { reason: "api-key", count: 2 },
-          { reason: "private-key", count: 1 },
-        ],
+        totalRedactions: 2,
+        reasons: [{ reason: "api-key", count: 2 }],
       },
-    }),
-  ).toContain(
-    "Redacted 3 secret(s) before sending: api-key 2, private-key 1.",
-  );
+    })),
+  ).toContain("Redacted 2 secret(s) before sending: api-key 2.");
+});
+
+test("a review without changes says so", () => {
+  expect(
+    renderTerminalReport(report({
+      coverage: { schemaVersion: 4, complete: true, files: [] },
+    })),
+  ).toStartWith("No changes to review.");
 });
 
 test("machine output escapes what the terminal renderer escapes", () => {
-  const report: ReviewReport = {
-    schemaVersion: 7,
-    scope: "working-tree",
-    privacy: { mode: "local-only", transport: "local", decision: "allowed" },
-    privacyEvidence: "recorded",
-    workload: "standard",
-    summary: {
-      changedFiles: 1,
-      reviewedFiles: 1,
-      truncatedFiles: 0,
-      skippedFiles: 0,
-      findings: 1,
-    },
-    coverage: {
-      schemaVersion: 3,
-      complete: true,
-      files: [{
-        path: "src/unsafe.ts",
-        source: "working-tree",
-        status: "reviewed",
-        selectedHunks: 1,
-        totalHunks: 1,
-      }],
-    },
-    budget: {
-      schemaVersion: 1,
-      unit: "tokens",
-      maxTokens: 128_000,
-      fixedRequestOverheadTokens: 100,
-      outputReserveTokens: 16_384,
-      selectedRequestTokens: 200,
-      totalReservedTokens: 16_684,
-      fitsBudget: true,
-    },
-    redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
-    findings: [{
-      id: "finding-1",
-      ruleId: "fake-marker",
-      severity: "medium",
-      category: "correctness",
-      confidence: 1,
-      // C1 control, line separator, and paragraph separator: valid JSON string
-      // characters that break line-oriented consumers if emitted literally.
-      message: "next\u0085line\u2028break\u2029end",
-      file: "src/unsafe.ts",
-      line: 1,
-    }],
-  };
+  const unsafe = report({
+    verdict: "issues-found",
+    counts: { important: 1, nit: 0, preExisting: 0, dismissed: 0 },
+    // C1 control, line separator, and paragraph separator: valid JSON string
+    // characters that break line-oriented consumers if emitted literally.
+    findings: [finding({ body: "next\u0085line break end" })],
+  });
 
-  const json = renderJsonReport(report);
+  const json = renderJsonReport(unsafe);
 
   expect(json).not.toContain("\u0085");
-  expect(json).not.toContain("\u2028");
-  expect(json).not.toContain("\u2029");
+  expect(json).not.toContain(" ");
+  expect(json).not.toContain(" ");
   expect(json).toContain("next\\u0085line\\u2028break\\u2029end");
-  expect(JSON.parse(json)).toEqual(
-    JSON.parse(JSON.stringify(report)),
-  );
+  expect(JSON.parse(json)).toEqual(JSON.parse(JSON.stringify(unsafe)));
 });

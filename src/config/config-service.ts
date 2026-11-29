@@ -7,14 +7,13 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
-import type { FindingSeverity } from "../domain/finding";
+import type { ReviewFailOn } from "../domain/gate";
 import type { RepositoryContext } from "../domain/repository";
 import type { ReviewPrivacyMode } from "../domain/privacy";
 import {
+  defaultRequestBudget,
   type ReviewRequestBudgetConfig,
-  type ReviewWorkload,
-  reviewWorkloadPresets,
-} from "../domain/workload";
+} from "../domain/request-budget";
 import {
   type ReviewstuffConfig,
   ReviewstuffConfigSchema,
@@ -27,7 +26,6 @@ import {
 } from "./yaml-parser";
 
 export interface ResolvedReviewConfig {
-  readonly workload: ReviewWorkload;
   readonly privacy: ReviewPrivacyMode;
   readonly engine?: string;
   readonly provider?: string;
@@ -36,11 +34,10 @@ export interface ResolvedReviewConfig {
   readonly concurrency: number;
   readonly requestBudget: ReviewRequestBudgetConfig;
   /** Lowest severity that makes `review` exit 1; unset means findings never gate. */
-  readonly failOn?: FindingSeverity;
+  readonly failOn?: ReviewFailOn;
 }
 
 export interface ReviewConfigOverrides {
-  readonly workload?: ReviewWorkload;
   readonly privacy?: ReviewPrivacyMode;
   readonly engine?: string;
   readonly provider?: string;
@@ -48,7 +45,7 @@ export interface ReviewConfigOverrides {
   readonly timeoutMs?: number;
   readonly concurrency?: number;
   readonly requestBudget?: ReviewRequestBudgetConfig;
-  readonly failOn?: FindingSeverity;
+  readonly failOn?: ReviewFailOn;
 }
 
 export class ConfigFileReadError extends Data.TaggedError(
@@ -96,17 +93,13 @@ export const resolveReviewConfig = (
   config: ReviewstuffConfig | undefined,
   overrides: ReviewConfigOverrides = {},
 ): ResolvedReviewConfig => {
-  const configured = config?.review;
-  const workload = overrides.workload ?? configured?.workload ?? "standard";
-
   return {
     privacy: "local-only",
     timeoutMs: 120_000,
     concurrency: 2,
-    requestBudget: reviewWorkloadPresets[workload].requestBudget,
-    ...configured,
+    requestBudget: defaultRequestBudget,
+    ...config?.review,
     ...overrides,
-    workload,
   };
 };
 
@@ -121,7 +114,6 @@ const configFieldChildren: Readonly<Record<string, ReadonlySet<string>>> = {
     "provider",
     "requestBudget",
     "timeoutMs",
-    "workload",
   ]),
   "review.requestBudget": new Set([
     "fixedRequestOverheadTokens",
@@ -135,7 +127,7 @@ const configFieldConstraints: Readonly<Record<string, string>> = {
   review: "Expected a mapping of supported review settings.",
   "review.concurrency": "Expected a positive integer.",
   "review.engine": "Expected a non-empty string.",
-  "review.failOn": "Expected critical, high, medium, or low.",
+  "review.failOn": "Expected important or nit.",
   "review.model": "Expected a non-empty string.",
   "review.privacy": "Expected local-only or cloud-allowed.",
   "review.provider": "Expected a non-empty string.",
@@ -145,7 +137,6 @@ const configFieldConstraints: Readonly<Record<string, string>> = {
   "review.requestBudget.maxTokens": "Expected a positive integer.",
   "review.requestBudget.outputReserveTokens": "Expected a non-negative integer.",
   "review.timeoutMs": "Expected a positive integer.",
-  "review.workload": "Expected standard or light.",
 };
 
 interface SchemaIssueLocation {

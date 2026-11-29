@@ -3,9 +3,10 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
-  decodeReviewFindingV1,
-  type ReviewFindingV1,
+  decodeReviewCandidateFinding,
+  type ReviewCandidateFinding,
 } from "../domain/finding";
+import { newSideHunks } from "../review/finding-anchor";
 import type { ReviewTransport } from "../domain/privacy";
 import type {
   ReviewRequestFileV1,
@@ -132,89 +133,41 @@ export class ReviewEngine extends Context.Service<
      * local machine or sends it to a remote service. */
     readonly transport: ReviewTransport;
     /** Reviews the exact normalized request. Budgeting and truncation are
-     * upstream policy decisions; engines must not silently truncate it. */
+     * upstream policy decisions; engines must not silently truncate it.
+     * Candidates quote code instead of giving lines; reviewstuff anchors them. */
     readonly review: (
       request: ReviewRequestV1,
       execution: ReviewEngineExecution,
-    ) => Effect.Effect<ReadonlyArray<ReviewFindingV1>, ReviewEngineError>;
+    ) => Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError>;
   }
 >()("reviewstuff/ReviewEngine") {}
 
 const fakeFindingMarker = "REVIEWSTUFF_FAKE_FINDING";
 
-// Finding IDs are compatibility-sensitive deterministic identities. This is
-// intentionally not a cryptographic hash and must never be used for security.
-const stableFindingFingerprint = (value: string): string => {
-  let hash = 0x811c9dc5;
-
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-
-  return (hash >>> 0).toString(16).padStart(8, "0");
-};
-
+/** Reports every added line that contains the marker, quoting it verbatim. */
 const findingsForPatch = (
   file: ReviewRequestFileV1,
-): ReadonlyArray<ReviewFindingV1> => {
-  const findings: Array<ReviewFindingV1> = [];
-  let targetLineNumber = 0;
-  let insideHunk = false;
-
-  for (const line of file.patch.split("\n")) {
-    const hunkHeaderMatch = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(
-      line,
-    );
-
-    if (hunkHeaderMatch !== null) {
-      targetLineNumber = Number(hunkHeaderMatch[1]);
-      insideHunk = true;
-      continue;
-    }
-
-    // Only a file header carries a `+++` line outside a hunk. Inside a hunk
-    // every `+` line is added content, including content that itself starts
-    // with `++`, so it must count toward the line number.
-    if (line.startsWith("+") && (insideHunk || !line.startsWith("+++"))) {
-      if (line.includes(fakeFindingMarker)) {
-        findings.push(decodeReviewFindingV1({
-          id: `fake-marker:${file.path}:${targetLineNumber}:${stableFindingFingerprint(line.slice(1))}`,
-          ruleId: "fake-marker",
-          severity: "medium",
+): ReadonlyArray<ReviewCandidateFinding> =>
+  newSideHunks(file.patch).flatMap((hunk) =>
+    hunk
+      .filter((line) => line.added && line.text.includes(fakeFindingMarker))
+      .map((line) =>
+        decodeReviewCandidateFinding({
+          file: file.path,
+          snippet: line.text,
+          title: "Remove the fake finding marker",
+          body: "Deterministic fake finding marker detected.",
+          severity: "important",
           category: "correctness",
           confidence: 1,
-          message: "Deterministic fake finding marker detected.",
-          file: file.path,
-          line: targetLineNumber,
-        }));
-      }
-
-      targetLineNumber += 1;
-      continue;
-    }
-
-    if (line.startsWith(" ")) {
-      targetLineNumber += 1;
-      continue;
-    }
-
-    if (line.startsWith("-") || line.startsWith("\\")) {
-      continue;
-    }
-
-    // Any other line belongs to a file header, so the current hunk has ended
-    // and the next `@@` header resets the line number.
-    insideHunk = false;
-  }
-
-  return findings;
-};
+        })
+      )
+  );
 
 const review = (
   request: ReviewRequestV1,
   execution: ReviewEngineExecution,
-): Effect.Effect<ReadonlyArray<ReviewFindingV1>, ReviewEngineError> =>
+): Effect.Effect<ReadonlyArray<ReviewCandidateFinding>, ReviewEngineError> =>
   Effect.forEach(
     request.context.files,
     (file) =>
