@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 無未完成的前置 plan；以 `src/domain/report.ts` 與 `src/domain/finding.ts` 的現有 contract 為準。 **Milestone:** M1 介面契約。 **Learning:** exit codes as a stable machine contract。
+**Depends on:** 無未完成的前置 plan；以 `src/domain/report.ts` 與 `src/domain/finding.ts` 的現有 contract 為準。 **Milestone:** M1 本機迴圈。 **Learning:** exit codes as a stable machine contract。
 
 **Working state:** `reviewstuff review` 以固定 exit code 區分「結論可信且沒有達到門檻的 finding」、
 「結論可信且 findings 達 gate 門檻」與「沒有可信的結論」，讓 AI 工廠只靠 exit code 就能分支（情境文件 §3.11
@@ -23,8 +23,7 @@ baseline file、把 gate 結果寫進 report schema。
 
 **Schema 決策：** gate 結果不進 `ReviewReport`。exit decision 是 report 加 threshold 的 pure function，
 由 command 層計算並在 human 輸出顯示、在 `--json` 以 exit code 表達；report 內容對相同 review 不因
-`--fail-on` 而異。`review.failOn` config 欄位加入時，若 048 已完成，同步更新它的 provenance source coverage 與
-fixtures。
+`--fail-on` 而異。`review.failOn` config 欄位與 CLI flag 共用同一套 threshold 驗證。057 會把 exit decision 改為由 report 的 `verdict` 計算，本 plan 先以現有 coverage 與 findings 計算。
 
 **Steps:** 先寫 decision table；severity ordering 重用既有 `FindingSeverity`；gate evaluation 是
 report → exit decision 的 pure function；execution failure 從現行 exit 1 遷移到 2，同步更新既有

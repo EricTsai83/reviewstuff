@@ -1,6 +1,6 @@
 # reviewstuff 使用情境設計
 
-- **日期：** 2026-11-12（2026-11-18 修訂：`eval` 先作為內部工具，dogfood 證明有用再出貨；2026-11-29 修訂：新增 AI 工廠這個角色與 §3.11「沒人盯的 AI 工廠」，§3.10 的 exit code 契約提前到第一版）
+- **日期：** 2026-11-12（2026-11-18 修訂：`eval` 先作為內部工具，dogfood 證明有用再出貨；2026-11-29 修訂：新增 AI 工廠這個角色與 §3.11「沒人盯的 AI 工廠」，§3.10 的 exit code 契約提前到第一版；2026-11-30 修訂：§3.3、§3.11 改用 `--base` review 整條 branch，§3.11 補上在本機用 Codex 訂閱跑同一個迴圈，§6 第 3、4 點定案）
 - **狀態：** 草案。這份文件是產品設計的上游：指令、檔位、輸出格式都從這裡的情境推導。和
   [《產品設計藍圖》](reviewstuff-product-design.md)衝突時以本文件為準，再回頭修改藍圖。
 - **讀者：** 決定產品方向的人
@@ -145,7 +145,7 @@ $ reviewstuff review --quick --json
 **agent 做什麼。**
 
 ```
-$ reviewstuff review --json
+$ reviewstuff review --base main --json
 ```
 
 **agent 看到什麼（三種結果）。**
@@ -379,8 +379,10 @@ agent 寫 code、證明有效、review、開 PR、等 CI。整個過程沒有人
 **流程做什麼。**
 
 ```
-$ reviewstuff review --json --fail-on important
+$ reviewstuff review --base main --json --fail-on important
 ```
+
+`--base main` review 從 merge-base 到工作樹的全部改動：迴圈中途 agent 會 commit，只看未 commit 的改動會漏掉前面的輪次。
 
 流程只看 exit code 決定分支，JSON 給修正的 agent 用：
 
@@ -419,6 +421,9 @@ $ reviewstuff review --json --fail-on important
 
 **接下來。** 早上你看到兩種結果之一：一個附上 review 結論與輪數的 PR；或一個停在關卡前、清楚寫出卡在哪裡、需要你決定什麼的任務。
 
+**在本機跑同一個迴圈。** 開發時不必等 CI：coding agent 依隨 reviewstuff 發佈的迴圈 skill，在本機一直跑「寫 → review → 修」。
+engine 用 Codex CLI 搭配 ChatGPT 訂閱，不必每輪付 API 費用；同一條流程放到 CI 時，只把登入方式換成 API key，結論與 exit code 的語意不變。
+
 **成功的感覺。** 不會看到「review timeout 被當成通過」，也不會看到「agent 跟 reviewer 來回改了 20 輪」。流程中途崩潰重跑時，
 沒有新變更就直接拿到上一輪的結果，不重新呼叫模型，也不會重算輪數。
 
@@ -443,8 +448,8 @@ $ reviewstuff review --json --fail-on important
 |---|---|
 | `reviewstuff init` | 第一次在專案裡使用 |
 | `reviewstuff review --quick` | Agent 邊寫邊檢查 |
-| `reviewstuff review` | Agent 交差前的關卡、接手 AI 的成果、團隊 PR 的 CI review |
-| `reviewstuff review --json --fail-on important` | 沒人盯的 AI 工廠、團隊 PR 的 CI review |
+| `reviewstuff review` | 接手 AI 的成果、開發者手動 review 未 commit 的改動 |
+| `reviewstuff review --base main --json --fail-on important` | Agent 交差前的關卡、沒人盯的 AI 工廠、團隊 PR 的 CI review |
 | `reviewstuff review --deep` | 改到關鍵流程 |
 | `reviewstuff dismiss` | Agent 邊寫邊檢查、沒人盯的 AI 工廠 |
 | `reviewstuff brief`（`--html`、`--since`、`--since-ack`） | 接手 AI 的成果、離開幾天後追上進度 |
@@ -513,7 +518,8 @@ dogfood 時記錄自己是否真的會在修完 bug 後用 `eval add --from-fix`
 
 1. **`init` 要不要自動偵測本機模型？** 例如偵測到本機的 OpenAI 相容端點就預設使用。方便，但偵測錯誤會讓第一次使用的人困惑。
 2. **「看懂到哪裡」要不要依 branch 分開記？** 建議第一版只記一個，跟著目前 branch 的 HEAD。
-3. **agent 使用說明要不要也提供 Claude Code、Codex 的 skill 格式？** 建議第一版只寫進 AGENTS.md（多數 harness 都會讀），
-   其他格式等有人需要再做。
+3. ~~agent 使用說明要不要也提供 Claude Code、Codex 的 skill 格式？~~ 已定案（2026-11-30）：隨 reviewstuff 發佈一份同時適用
+   Claude Code 與 Codex 的迴圈 skill，另附一段給其他 harness 的 `AGENTS.md` 說明（plan 061「Ship the review loop skill」）。
 4. **AI 工廠每個 agent 用不同 worktree 時，跨輪狀態放哪裡？** `.reviewstuff/` 在 checkout 裡，換 worktree 就看不到上一輪。
    建議第一版以 branch 為鍵存在 git common dir（所有 worktree 共用），換 agent 或換 worktree 都接得上；實作前先用 dogfood 確認。
+   已採用為 plan 059「Keep review rounds across runs」的設計。

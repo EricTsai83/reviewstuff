@@ -12,8 +12,7 @@
 **Working state:** binary、media、generated、lock、build output 都由單一 selection policy 判斷並回報 stable reason；
 不在 Git adapter 或 engine 各自靜默略過。
 
-**In:** hard exclusion vs overridable default、rename/delete location policy、config override（若 048 已完成，同步更新
-provenance）、coverage summary、`coverage.complete` 語意。
+**In:** hard exclusion vs overridable default、rename/delete location policy、config override、coverage summary、`coverage.complete` 語意。
 **Out:** semantic generated detection、provider-specific truncation、language analyzers、size 預檢與
 per-file 輸出上限（053）。
 

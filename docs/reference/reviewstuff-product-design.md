@@ -1,7 +1,7 @@
 # reviewstuff 產品設計藍圖
 
-- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.6 內建狀態機行為檢查、§4.7 幫開發者維持對產品的理解（當時編號為 §4.5、§4.6）、§5.10 借鏡 pstack；2026-11-18 修訂：§2.7 更正 T3 eval 的描述，§5.8 eval 先作為內部工具；2026-11-29 修訂：定位收斂為「AI 工廠裡的 review 節點」，改寫 §0，新增 §4.1（在 AI 工廠中的位置），改寫 §4.3–§4.5（目標使用者、核心價值主張、非目標），其後小節順延一號，§3 補上 tstack，§7.2 補上 skill 的停止條件；同日依情境文件 §3.11「沒人盯的 AI 工廠」補上 §5.4 的 `roundLimitReached` 與 `counts.dismissed`、§5.5 的跨輪狀態位置、§5.6 的 exit code 契約，§6.4 改為介面契約優先並把收斂提前）
-- **狀態：** 方向已確認（2026-11-29），已取代舊的定位文件；`plans/` 待依 §6.4（新 roadmap）重新規劃
+- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.6 內建狀態機行為檢查、§4.7 幫開發者維持對產品的理解（當時編號為 §4.5、§4.6）、§5.10 借鏡 pstack；2026-11-18 修訂：§2.7 更正 T3 eval 的描述，§5.8 eval 先作為內部工具；2026-11-29 修訂：定位收斂為「AI 工廠裡的 review 節點」，改寫 §0，新增 §4.1（在 AI 工廠中的位置），改寫 §4.3–§4.5（目標使用者、核心價值主張、非目標），其後小節順延一號，§3 補上 tstack，§7.2 補上 skill 的停止條件；同日依情境文件 §3.11「沒人盯的 AI 工廠」補上 §5.4 的 `roundLimitReached` 與 `counts.dismissed`、§5.5 的跨輪狀態位置、§5.6 的 exit code 契約，§6.4 改為介面契約優先並把收斂提前；2026-11-30 修訂：§6.3、§6.4 改為「本機迴圈」優先，M1 合併介面契約、Codex CLI engine、`--base`、最小收斂與迴圈 skill，Eval 地基改為 M2，刪除沒有情境支撐的 scope plan）
+- **狀態：** 方向已確認（2026-11-29），已取代舊的定位文件；`plans/` 已依 §6.4（新 roadmap）重新規劃（2026-11-30）
 - **讀者：** 決定產品方向與後續 plan 的人
 - **上游：** [《使用情境設計》](reviewstuff-usage-scenarios.md)。指令、檔位與輸出都從情境推導；兩份衝突時以情境文件為準。
 
@@ -175,7 +175,7 @@ review 節點五條全中，所以由 reviewstuff 負責；其他節點（寫 co
 | 結論不明確不能當通過 | timeout 可能被當成沒問題 | `incomplete` 不算通過 |
 | 換模型後能證明沒退步 | 沒有 | eval（§5.8「Eval」） |
 
-**呼叫方式。** skill 或編排器在「寫完、要交差前」呼叫 `reviewstuff review --json`，依 `verdict` 決定修、駁回或往下走；
+**呼叫方式。** skill 或編排器在「寫完、要交差前」呼叫 `reviewstuff review --base main --json`，依 `verdict` 決定修、駁回或往下走；
 駁回寫回 reviewstuff 的狀態，下一輪就不會重複回報。迴圈的控制（輪數、何時停）在 reviewstuff 的程式裡，
 不開放給呼叫端用參數調整，也不寫在給模型讀的規則檔裡。
 
@@ -501,7 +501,7 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 
 ### 5.8 Eval（先作為內部工具，證明有用再開放給使用者）
 
-- **分兩階段。** 先做 reviewstuff 開發用的內部 harness（Eval 地基（M0）），設計成之後可以直接開放；使用者指令
+- **分兩階段。** 先做 reviewstuff 開發用的內部 harness（Eval 地基（M2）），設計成之後可以直接開放；使用者指令
   `reviewstuff eval` 等 dogfood 時真的會在自己的 repo 上用 `eval add --from-fix` 再出貨（情境文件 §5「先用 prototype 驗證的情境」）。
 - **為什麼要開放給使用者。** 託管服務由供應商調整 reviewer，不需要給使用者 eval；reviewstuff 讓使用者自己選模型、寫
   REVIEW.md 規則，調整的人是使用者，需要量的也是使用者。T3 為自訂 review 檢查另外寫 eval 就是例子（§2.7「改進：用自己的資料評測」）。
@@ -583,38 +583,38 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | 無驗證 | Verify 階段 |
 | `workload: light/standard` 只調預算 | `quick/standard/deep` 三檔 |
 
-### 6.3 現有 plans 的處置
+### 6.3 現有 plans 的處置（2026-11-30）
 
 | 處置 | Plans |
 |---|---|
-| 併入新 milestone，內容沿用 | 019、020（scope）、053、025、024（select）、032（gate）、054、055（engines）、039（本 repo CI） |
-| 依本文件重寫 | 056（eval，改為產品功能）、038（report 呈現）、045、046（文件） |
-| 已刪除（2026-11-29） | 035（與 agent 能力相衝突）、027–031（以 §5.5「收斂」的最小收斂狀態取代）、033、034、036、037 |
-| 延後，需要時再寫 | 021、022、023、048 |
+| 沿用 | 053（跳過過大檔案）、032（exit code）、025、024（排除）、054、055（engines）、038、039、045、046（上手與文件） |
+| 改寫 | 020 改為「從 merge-base review 到工作樹」，併入原本的 021；056 依 §5.8「Eval」改為內部 harness |
+| 新增 | 057（report 與 finding 契約 v2）、058（Codex CLI engine）、059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
+| 刪除 | 019（`--from`）、021（併入 020）、022（自動推斷 base）、023（`--path`）、048（`config show`）：沒有情境支撐 |
 
 ### 6.4 新 roadmap
 
 | Milestone | 內容 | 完成時可觀察的狀態 |
 |---|---|---|
-| **M0 Eval 地基** | 內部 eval harness（之後開放的 `reviewstuff eval` 共用同一套）、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時 |
-| **M1 介面契約** | exit code 契約（§5.6「Gate 政策」：`incomplete` 一律 `2`、usage error 不與 `1` 共用）、`--fail-on`；report 外層契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`），現有 engine 先填入能填的欄位；golden JSON fixture 契約測試；agent 使用說明與 AI 工廠呼叫範例 | 一條 skill 或 shell 流程只靠 exit code 與 JSON 就能分支；契約測試鎖住輸出 |
-| **M2 Review 核心 v2** | finding schema v2、rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖 | eval 數字相對 Eval 地基（M0）的 baseline 有改善 |
-| **M3 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick/standard` 檔位 | guard FP 下降，recall 不退步 |
-| **M4 收斂** | 跨輪狀態（以 branch 為鍵、所有 worktree 共用）、fingerprint、只看新 diff、輪數上限與 `roundLimitReached`、`dismiss`、沒有新變更時沿用結果 | agent 迴圈 eval 中收斂輪數有上限；換 agent 或換 worktree 後輪數接得上 |
-| **M5 模型中立** | 本地 OpenAI-compatible、Anthropic；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review |
-| **M6 Scope 與排除** | `--base`、`--from`、集中化 skip policy、`review.exclude` | 可 review 分支與指定範圍 |
+| **M1 本機迴圈** | 單檔過大只跳過該檔；exit code 契約（§5.6「Gate 政策」）與 `--fail-on`；report 外層與 finding 契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`、finding 的 `fingerprint`、`snippet`、`status`），行號由 snippet 算出；Codex CLI engine（本機用訂閱、CI 用 API key，只當模型用）；`--base` 從 merge-base review 到工作樹；跨輪狀態（以 branch 為鍵、所有 worktree 共用）、輪數上限、沒有新變更時沿用結果；`dismiss`；隨 reviewstuff 發佈的迴圈 skill 與 `AGENTS.md` 段落 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；只靠 exit code 與 JSON 分支；輪數有上限；換 agent 或 worktree 接得上 |
+| **M2 Eval 地基** | 內部 eval harness（之後開放的 `reviewstuff eval` 共用同一套）、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時，並存下第一份 baseline |
+| **M3 Review 核心 v2** | rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 的 baseline 有改善 |
+| **M4 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick` 檔位 | guard FP 下降，recall 不退步 |
+| **M5 模型中立** | 本地 OpenAI-compatible、Anthropic API；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review；有非 OpenAI 的第二意見 |
+| **M6 排除規則** | 集中化 skip policy、`review.exclude` | 每個排除都由同一套 policy 決定並寫入 coverage |
 | **M7 理解** | change brief（確定性：結構變化、可略讀、影響範圍；LLM：意圖落差、注意力理由、待確認問題）、`brief --since`、`ack`、commit 摘要快取、Markdown／HTML 輸出 | 可略讀誤判為零；dogfood 時只讀 brief 就能說出這段期間 AI 改了什麼 |
 | **M8 上手與文件** | `init`、CI 範例、human report 呈現、privacy／security 與安裝文件 | 新使用者與一條 CI pipeline 照文件就能用 |
 | **M9 Deep** | 有上限的 agent context、讀檔紀錄、依路徑自動升級、`recommendedTier`、狀態機行為檢查（實驗，§4.6「內建的狀態機行為檢查」） | 高風險路徑的 recall 在 eval 上優於 `standard`；行為檢查只有在狀態機類 case 上提高 recall 才保留 |
 
 順序理由：
 
-- 沒有 Eval 地基（M0）就無法判斷之後的任何改動是否有效。
-- 介面契約（M1）排在 review 核心之前（§0 第 5 點：介面契約先於品質）。外層契約一次定義完整，之後的 milestone 只填入行為，
-  不必每次改 schema 和呼叫端；AI 工廠也能從第一天就接上，用真實流程 dogfood 後面的每一步。
-- 收斂（M4）從原本的倒數第三提前到驗證之後，因為它是 AI 工廠最需要的能力；它依賴 Review 核心 v2（M2）的 fingerprint 與 snippet。
-- 理解（M7）依賴 Review 核心 v2（M2）的意圖、context 與 snippet 比對，以及 Scope 與排除（M6）的範圍選擇；它的確定性部分不依賴模型品質，
-  可以和 Review 核心 v2（M2）同時開始。
+- **本機迴圈（M1）最先。** 介面契約先於品質（§0 第 5 點），而且只有迴圈真的跑起來，之後的每一步才能用真實的 AI 工廠流程
+  dogfood。M1 只做最小的收斂（輪數、fingerprint、沿用結果、`dismiss`）；「只送新 diff」依賴 M3 的整檔分組，留到 M3。
+- **Codex CLI engine 放在 M1。** 迴圈每輪都要呼叫模型，用訂閱才能在本機一直跑；同一個 engine 在 CI 改用 API key，
+  review 流程不變。它只當模型用：diff 由 reviewstuff 組好送進去，coverage 仍由 reviewstuff 掌握。Claude 訂閱的同類
+  engine 不做：Anthropic 自 2026 年 2 月起禁止在第三方工具使用訂閱 OAuth，Claude 走 M5 的 API engine。
+- **Eval 地基（M2）緊接在後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
+- 理解（M7）依賴 M3 的意圖、context 與 snippet 比對；它的確定性部分不依賴模型品質，可以和 M3 同時開始。
 
 ---
 
@@ -626,13 +626,13 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 |---|---|---|
 | 品質是否夠好？ | 在自己的 eval 上，與同一模型跑 `/code-review` 或 Codex `/review` 比較 | recall 不明顯落後，guard FP 不高於對方 |
 | 是否真的會收斂？ | agent 迴圈 eval：agent 修、reviewstuff 再審，直到 verdict 為 no-issues | 中位數 ≤ 2 輪，沒有任何 case 超過上限仍在新增 finding |
-| 本機是否可用？ | 只用本地模型、`local-only` 完成 standard review | 中型 PR 的總耗時可接受（具體數字由 Eval 地基（M0）量出後訂定） |
+| 本機是否可用？ | 只用本地模型、`local-only` 完成 standard review | 中型 PR 的總耗時可接受（具體數字由 Eval 地基（M2）量出後訂定） |
 | 是否有人要用？ | 自己的 repo 與 agent 迴圈 dogfood | 持續使用，且 dismiss 比例逐漸下降 |
 | 是否幫助理解？ | dogfood：定期用 `brief --since-ack` 追進度，再抽查實際 diff | 不讀 diff 也能說出產品的主要變化；抽查沒有發現 brief 漏掉的重大結構變化 |
 
 ### 7.2 何時該停下來重新評估
 
-- 驗證與分級（M3）完成後，在相同模型下品質仍明顯不如 harness 內建 review，而且差距來自 context 不足、只能靠 agent 讀 repo 才能補上。這時「確定性 context」路線不成立，應改以 `deep` 為預設，或轉為包裝 harness 內建 review 的收斂與 eval 層。
+- 驗證與分級（M4）完成後，在相同模型下品質仍明顯不如 harness 內建 review，而且差距來自 context 不足、只能靠 agent 讀 repo 才能補上。這時「確定性 context」路線不成立，應改以 `deep` 為預設，或轉為包裝 harness 內建 review 的收斂與 eval 層。
 - 託管服務或 harness 內建 review 開始提供本機執行、模型選擇與跨輪狀態。這時差異化只剩 eval 與受管制環境，要重新評估範圍。
 - 用 skill 版本（借鏡 tstack `sol-loop` 的預算與記錄，加上 `REVIEW.md`）跑自己的 agent 迴圈與工廠流程時，
   狀態沒有遺失、輸出穩定到能當關卡，也不需要在沒有 agent 的 CI 或只能用本地模型的環境跑。這時 review 節點用

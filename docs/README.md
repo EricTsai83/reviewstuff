@@ -7,7 +7,7 @@ whose truth is the current repository implementation.
 | --- | --- |
 | [`learning/`](./learning/README.md) | Independently readable tutorials, case studies, overviews, and learning paths |
 | [`reference/`](./reference/reviewstuff-repository-structure.md) | Normative repository rules that must evolve with the codebase, including the [product design](./reference/reviewstuff-product-design.md) and [usage scenarios](./reference/reviewstuff-usage-scenarios.md) |
-| [`system-design/`](./system-design/reviewstuff-git-pipeline-implementation-reference.html) | Current implementation references: the [Git pipeline detail](./system-design/reviewstuff-git-pipeline-implementation-reference.html). The whole-CLI overview will be rewritten after the interface contract milestone (M1) lands |
+| [`system-design/`](./system-design/reviewstuff-git-pipeline-implementation-reference.html) | Current implementation references: the [Git pipeline detail](./system-design/reviewstuff-git-pipeline-implementation-reference.html). The whole-CLI overview will be rewritten after the local loop milestone (M1) lands |
 | [`assets/`](./assets/learning-article.css) | Shared presentation assets used by learning articles |
 
 ## Document-role suffixes

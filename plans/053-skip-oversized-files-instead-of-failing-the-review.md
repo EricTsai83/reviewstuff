@@ -2,10 +2,9 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 無未完成的前置 plan；以 `src/git/git-diff.ts`、`src/git/git-command.ts` 與 `src/platform/command-runner.ts` 的現有行為為準。 **Learning:** per-file failure isolation in the Git adapter。
+**Depends on:** 無未完成的前置 plan；以 `src/git/git-diff.ts`、`src/git/git-command.ts` 與 `src/platform/command-runner.ts` 的現有行為為準。 **Milestone:** M1 本機迴圈。 **Learning:** per-file failure isolation in the Git adapter。
 
-> 排序說明：本 plan 原本是 025 的一段「現況修正」註記。它被提前成獨立 hotfix，因為 019、020
-> 開放 committed range 之後，單一檔案 patch 超過輸出上限的機率會大幅上升；若等到 025 才修，
+> 排序說明：本 plan 原本是 025 的一段「現況修正」註記。它被提前成獨立 hotfix，因為 020 開放 `--base`（review 整條 branch）之後，單一檔案 patch 超過輸出上限的機率會大幅上升；若等到 025 才修，
 > 真實 repo dogfood 會先撞上整個 review 失敗。025 只保留 selection policy 的集中化與
 > coverage 語意，不再處理這裡的失敗路徑。
 
@@ -41,5 +40,4 @@ generated 檔加一個正常檔，review 必須成功且 coverage 正確。
 
 **Accept:** oversized file 產生 `file-too-large` skip 而非整體失敗，且 `sizeBytes`/`limitBytes` 正確；
 size 預檢對 N 個檔案只起常數個 subprocess，有測試以 fake runner 計數；unattributable diff output
-產生 `unsupported-diff` skip；其餘 git 錯誤仍是整體 typed error；report fixture 依 README 的
-pre-persistence schema 規則更新。
+產生 `unsupported-diff` skip；其餘 git 錯誤仍是整體 typed error；report fixture 依 README 的版本政策更新。

@@ -32,7 +32,7 @@ bounded body、timeout 與 error mapping。實作開始時先以 opt-in smoke �
   共用 transport、bounded read 與 error 型別；先更新本 plan 再實作。
 
 **In:** registry 新增 `openai-compatible` entry（`acceptsAnyModel: true`、model 必填）；`--endpoint` flag 與
-`review.endpoint` config（若 048 已完成，同步更新其 provenance 與 fixtures）；loopback 判定與 transport 映射；API key 改為
+`review.endpoint` config；loopback 判定與 transport 映射；API key 改為
 optional（`OPENAI_COMPATIBLE_API_KEY`，缺席時不送 `Authorization`）；HTTP 只允許 loopback；`--dry-run-request`
 顯示 endpoint 與判定的 transport。
 **Out:** 自動偵測或啟動 local server、下載模型、model 清單探測、`openai` engine 的 endpoint override、

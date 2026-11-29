@@ -51,7 +51,7 @@ export const ReviewReportSummaryV4Schema = Schema.Struct({
 
 /**
  * Reports are never persisted yet, so every report records its privacy
- * decision during the run. The field stays until the interface contract
+ * decision during the run. The field stays until the local loop
  * milestone (M1) replaces this schema, so the JSON output does not change
  * twice.
  */

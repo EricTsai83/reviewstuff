@@ -2,13 +2,13 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 025。 **Milestone:** M6 Scope 與排除。 **Learning:** documented ignore semantics；判斷獨立於作者。
+**Depends on:** 025。 **Milestone:** M6 排除規則。 **Learning:** documented ignore semantics；判斷獨立於作者。
 
 > 排序說明：本 plan 在 025（集中管理檔案跳過規則）之後執行，exclusion 直接掛在 025 的 central selection policy
 > 與 coverage reason 基礎設施上，不另建第二套 exclusion 路徑。
 
 > 設計決定：排除規則寫在既有的 `.reviewstuff.yaml`，不另開 `.reviewstuffignore`。設定只放一個地方，沿用現有的
-> 嚴格 schema 驗證（不認得的欄位直接報錯）與 048（說明每個設定值的來源）的 provenance。
+> 嚴格 schema 驗證（不認得的欄位直接報錯）的錯誤訊息。
 
 **Working state:** `.reviewstuff.yaml` 的 `review.exclude` 用 gitignore 風格的 glob 再排除 selected paths，
 被排除的檔案在 coverage 顯示 stable reason，屬於政策性排除，不讓 `coverage.complete` 變成 false（032、025）。
@@ -26,7 +26,7 @@ review:
 「排除規則在這次變更中被修改，新規則下一次 review 才生效」。設定檔本身的改動照常 review。
 
 **In:** 文件化的 glob 語意（以 gitignore 子集為準，明列支援與不支援的語法）、ordered exclusion rules、
-invalid pattern 的 typed error、變更前版本的讀取與提示、exclude 規則 hash metadata、048 provenance（若已完成）。
+invalid pattern 的 typed error、變更前版本的讀取與提示、exclude 規則 hash metadata。
 **Out:** 用 `!` 重新納入內建的 hard exclusion、global exclude 設定、獨立的 `.reviewstuffignore` 檔、secret redaction。
 
 **Steps:** 選定並記錄 pattern grammar；pure matcher fixtures；config schema 加 `review.exclude`；從 git 讀取變更前的

@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 038。 **Learning:** reproducible verification in an untrusted PR context。
+**Depends on:** 無未完成的前置 plan。 **Learning:** reproducible verification in an untrusted PR context。
 
 **Working state:** PR/main workflow以 frozen Bun lockfile執行 typecheck、tests、authorized build與 binary e2e，完全使用
 fake providers/fixtures。
