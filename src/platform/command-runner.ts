@@ -15,6 +15,11 @@ export interface CommandRequest {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly timeout: Duration.Input;
   readonly maxOutputBytes: number;
+  /**
+   * Text written to the child's stdin, which is then closed. Callers bound its
+   * size; absent means stdin is left as an unused pipe.
+   */
+  readonly stdin?: string;
 }
 
 export interface CommandResult {
@@ -155,6 +160,9 @@ const runCommand = (
       ...(request.environment === undefined
         ? {}
         : { env: request.environment, extendEnv: true }),
+      ...(request.stdin === undefined
+        ? {}
+        : { stdin: Stream.make(new TextEncoder().encode(request.stdin)) }),
       stdout: "pipe",
       stderr: "pipe",
     },

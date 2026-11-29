@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 058、060。 **Milestone:** M1 本機迴圈。 **Learning:** 把迴圈的判斷交給 skill，把確定性交給 CLI。
+**Depends on:** 060。Codex CLI engine 以 `src/engines/codex-cli-review-engine.ts` 為準。 **Milestone:** M1 本機迴圈。 **Learning:** 把迴圈的判斷交給 skill，把確定性交給 CLI。
 
 **問題：** reviewstuff 提供了關卡訊號（exit code、`verdict`、`roundLimitReached`）與跨輪狀態，但 coding agent
 還不知道什麼時候呼叫、怎麼依結果分支、什麼時候該停。藍圖 §4.1「在 AI 工廠中的位置」的分工是：需要判斷的節點用

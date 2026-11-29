@@ -6,6 +6,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { ReviewTransport } from "../domain/privacy";
+import * as CommandRunner from "../platform/command-runner";
+import * as ScratchDirectory from "../platform/scratch-directory";
+import {
+  codexCliDefaultModel,
+  make as makeCodexCliReviewEngine,
+} from "./codex-cli-review-engine";
 import {
   make as makeOpenAIResponsesReviewEngine,
   type OpenAIResponsesTransport,
@@ -45,6 +51,7 @@ interface ReviewEngineImplementation {
   readonly acceptsAnyModel: boolean;
   readonly acquire: (
     options: ReviewEngineRegistryOptions,
+    model: string,
   ) => Effect.Effect<ReviewEngine["Service"], ReviewEngineAuthenticationError>;
 }
 
@@ -79,6 +86,23 @@ export const reviewEngineImplementations: ReadonlyArray<
           ),
         );
     },
+  },
+  {
+    engine: "codex-cli",
+    provider: "openai",
+    defaultModel: codexCliDefaultModel,
+    transport: "cloud",
+    acceptsAnyModel: true,
+    acquire: (options, model) =>
+      options.codexCli === undefined
+        ? Effect.die(new Error("The codex-cli engine needs a command runner."))
+        : Effect.succeed(
+          makeCodexCliReviewEngine(
+            options.codexCli.runner,
+            options.codexCli.scratch,
+            model,
+          ),
+        ),
   },
 ];
 
@@ -128,6 +152,11 @@ export class ReviewEngineRegistry extends Context.Service<
 export interface ReviewEngineRegistryOptions {
   readonly openAIApiKey?: Redacted.Redacted<string>;
   readonly openAITransport?: OpenAIResponsesTransport;
+  /** Services the codex-cli engine runs `codex exec` through. */
+  readonly codexCli?: {
+    readonly runner: CommandRunner.Service;
+    readonly scratch: ScratchDirectory.Service;
+  };
 }
 
 const unsupportedSelection = (
@@ -174,7 +203,7 @@ export const make = (
         }
 
         return {
-          acquire: implementation.acquire(options),
+          acquire: implementation.acquire(options, model),
           engineId,
           model,
           provider,
@@ -183,17 +212,24 @@ export const make = (
       }),
   });
 
-const makeLive = Config.Redacted("OPENAI_API_KEY").pipe(
-  Config.option,
-  Effect.map((apiKey) =>
-    make({
-      ...(Option.isSome(apiKey) && { openAIApiKey: apiKey.value }),
-    })
-  ),
-  Effect.orElseSucceed(() => make()),
-);
+const makeLive = Effect.gen(function* () {
+  const codexCli = {
+    runner: yield* CommandRunner.CommandRunner,
+    scratch: yield* ScratchDirectory.ScratchDirectory,
+  };
+  const apiKey = yield* Config.Redacted("OPENAI_API_KEY").pipe(
+    Config.option,
+    Effect.orElseSucceed(() => Option.none()),
+  );
 
-export const layer = Layer.effect(
+  return make({
+    codexCli,
+    ...(Option.isSome(apiKey) && { openAIApiKey: apiKey.value }),
+  });
+});
+
+export const layer: Layer.Layer<
   ReviewEngineRegistry,
-  makeLive,
-);
+  never,
+  CommandRunner.CommandRunner | ScratchDirectory.ScratchDirectory
+> = Layer.effect(ReviewEngineRegistry, makeLive);

@@ -1,10 +1,10 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { OpenAiStructuredOutput } from "effect/ai";
+import type { ReviewCandidateFinding } from "../domain/finding";
 import {
-  type ReviewCandidateFinding,
-  ReviewCandidateFindingSchema,
-} from "../domain/finding";
+  decodeReviewOutputText,
+  reviewOutputJsonSchema,
+} from "./review-output";
 import { NonEmptyStringSchema } from "../shared/schema-primitives";
 import {
   ReviewEngine,
@@ -68,10 +68,6 @@ export type OpenAIResponsesTransport = (
   request: OpenAIResponsesTransportRequest,
 ) => PromiseLike<OpenAIResponsesTransportResponse>;
 
-const OpenAIReviewOutputSchema = Schema.Struct({
-  findings: Schema.Array(ReviewCandidateFindingSchema),
-});
-
 const OpenAIResponseEnvelopeSchema = Schema.Struct({
   status: Schema.Literals([
     "completed",
@@ -129,12 +125,7 @@ const OpenAIMessageOutputSchema = Schema.Struct({
   ),
 });
 
-const openAIReviewOutput = OpenAiStructuredOutput.toCodecOpenAI(
-  OpenAIReviewOutputSchema,
-);
-
-export const openAIReviewOutputJsonSchema =
-  openAIReviewOutput.jsonSchema;
+export const openAIReviewOutputJsonSchema = reviewOutputJsonSchema;
 
 const decodeResponseEnvelope = Schema.decodeUnknownEffect(
   OpenAIResponseEnvelopeSchema,
@@ -149,11 +140,6 @@ const decodeOutputItemType = Schema.decodeUnknownEffect(
 const decodeMessageOutput = Schema.decodeUnknownEffect(
   OpenAIMessageOutputSchema,
   { onExcessProperty: "ignore" },
-);
-
-const decodeReviewOutput = Schema.decodeUnknownEffect(
-  openAIReviewOutput.codec,
-  { onExcessProperty: "error" },
 );
 
 export const readBoundedResponseBody = async (
@@ -443,20 +429,7 @@ const decodeFindings = (
 ): Effect.Effect<
   ReadonlyArray<ReviewCandidateFinding>,
   ReviewEngineInvalidOutputError
-> =>
-  parseJson(outputText, "findings").pipe(
-    Effect.flatMap(decodeReviewOutput),
-    Effect.map((output) => output.findings),
-    Effect.mapError((cause) =>
-      cause instanceof ReviewEngineInvalidOutputError
-        ? cause
-        : new ReviewEngineInvalidOutputError({
-          provider: "openai",
-          stage: "findings",
-          cause,
-        })
-    ),
-  );
+> => decodeReviewOutputText("openai", outputText);
 
 const review = (
   config: OpenAIResponsesReviewEngineConfig,

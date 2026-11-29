@@ -151,6 +151,7 @@ test("runReview rejects unsupported selections before Git work", async () => {
       supportedSelections: [
         "engine=fake, provider=fake, model=fake-reviewer-v1",
         "engine=openai, provider=openai, model=<required>",
+        "engine=codex-cli, provider=openai, model=default",
       ],
     }),
   );

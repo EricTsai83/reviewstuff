@@ -151,6 +151,29 @@ describe("CommandRunner", () => {
     expect(result.stdout).not.toContain("�");
   });
 
+  test("writes stdin and closes it so the child sees end of input", async () => {
+    const input = "審查 input\n".repeat(20_000);
+    const result = await CommandRunner.pipe(
+      Effect.flatMap((runner) =>
+        runner.run({
+          program: process.execPath,
+          args: [
+            "-e",
+            "let n = 0; process.stdin.on('data', (c) => { n += c.length; }); process.stdin.on('end', () => process.stdout.write(String(n)));",
+          ],
+          stdin: input,
+          timeout: 10_000,
+          maxOutputBytes: 1024,
+        })
+      ),
+      Effect.provide(live),
+      Effect.runPromise,
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(Number(result.stdout)).toBe(Buffer.byteLength(input));
+  });
+
   test("returns stdout, stderr, and a non-zero exit code", async () => {
     const result = await run([
       "-e",

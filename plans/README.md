@@ -66,7 +66,6 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 
 | Status | Order | Plan | Milestone |
 | --- | ---: | --- | --- |
-| [ ] TODO | 058 | [Add A Codex CLI Engine](./058-add-a-codex-cli-engine.md) | M1 本機迴圈 |
 | [ ] TODO | 020 | [Review A Branch Against Its Merge Base](./020-review-a-branch-against-its-merge-base.md) | M1 本機迴圈 |
 | [ ] TODO | 059 | [Keep Review Rounds Across Runs](./059-keep-review-rounds-across-runs.md) | M1 本機迴圈 |
 | [ ] TODO | 060 | [Dismiss A Finding With A Reason](./060-dismiss-a-finding-with-a-reason.md) | M1 本機迴圈 |
@@ -95,7 +94,7 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 
 | Milestone | Plans | Exit state |
 | --- | --- | --- |
-| M1 本機迴圈 | 058、020、059、060、061 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；結論靠 exit code 與 JSON 分支，輪數有上限，換 worktree 接得上 |
+| M1 本機迴圈 | 020、059、060、061 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；結論靠 exit code 與 JSON 分支，輪數有上限，換 worktree 接得上 |
 | M2 Eval 地基 | 056 | 能對現行 reviewer 量出 recall、guard 誤報率、耗時，並存下第一份 baseline |
 | M3 Review 核心 v2 | 待寫：rubric、規則載入（`REVIEW.md`/`AGENTS.md`，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 baseline 有改善 |
 | M4 驗證與分級 | 待寫：Verify 階段、Important/Nit/Pre-existing 判定、Important 需證據、去重、nit 上限、`quick` 檔位 | guard 誤報率下降，recall 不退步 |

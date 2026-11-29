@@ -2,11 +2,13 @@ import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { chmod } from "node:fs/promises";
 import packageJson from "../../package.json";
 import {
   binaryPath,
   largeTextContent,
   makeRepository,
+  makeTemporaryDirectory,
   runCliProcess,
   runCli,
   runCliExpectingExit,
@@ -1042,5 +1044,93 @@ describe("report contract", () => {
     ).text();
 
     expect(stdout).toBe(golden);
+  });
+});
+
+describe("codex-cli engine", () => {
+  /**
+   * A stand-in `codex` on PATH that behaves like `codex exec`: it consumes the
+   * prompt on stdin, records its argv, and writes the final message to the
+   * file named by `--output-last-message`.
+   */
+  const installFakeCodex = async (finalMessage: string): Promise<string> => {
+    const bin = await makeTemporaryDirectory("reviewstuff-fake-codex-");
+    await Bun.write(`${bin}/message.json`, finalMessage);
+    await Bun.write(
+      `${bin}/codex`,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$@" > "${bin}/argv.txt"`,
+        `cat > "${bin}/stdin.txt"`,
+        'out=""',
+        'while [ $# -gt 0 ]; do',
+        '  if [ "$1" = "--output-last-message" ]; then out="$2"; fi',
+        "  shift",
+        "done",
+        `cat "${bin}/message.json" > "$out"`,
+        "",
+      ].join("\n"),
+    );
+    await chmod(`${bin}/codex`, 0o755);
+    return bin;
+  };
+
+  const withPath = (bin: string) => ({
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+  });
+
+  test("reviews through codex exec and anchors the quoted code", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/cart.ts`, "let total = 0;\ntotal += item.price;\n");
+    const bin = await installFakeCodex(JSON.stringify({
+      findings: [{
+        file: "cart.ts",
+        snippet: "total += item.price;",
+        title: "Skip items without a price",
+        body: "An item without a price adds NaN to the total.",
+        severity: "important",
+        category: "correctness",
+        confidence: 0.8,
+      }],
+    }));
+
+    const result = await runCliProcess(
+      [
+        "review",
+        "--engine",
+        "codex-cli",
+        "--privacy",
+        "cloud-allowed",
+        "--fail-on",
+        "important",
+        "--json",
+      ],
+      { cwd, env: withPath(bin) },
+    );
+
+    expect(result.exitCode, result.stderr).toBe(1);
+    expect(JSON.parse(result.stdout).findings).toMatchObject([
+      { file: "cart.ts", startLine: 2, endLine: 2, severity: "important" },
+    ]);
+    const argv = await Bun.file(`${bin}/argv.txt`).text();
+    expect(argv).toContain("--disable\nshell_tool\n");
+    expect(argv).not.toContain("item.price");
+    expect(await Bun.file(`${bin}/stdin.txt`).text()).toContain("total += item.price;");
+  });
+
+  test("local-only refuses codex-cli before starting it", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/cart.ts`, "export const total = 0;\n");
+    const bin = await installFakeCodex(JSON.stringify({ findings: [] }));
+
+    const result = await runCliProcess(["review", "--engine", "codex-cli"], {
+      cwd,
+      env: withPath(bin),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("privacy=local-only");
+    expect(await Bun.file(`${bin}/argv.txt`).exists()).toBe(false);
   });
 });

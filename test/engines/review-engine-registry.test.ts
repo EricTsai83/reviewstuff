@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as BunServices from "@effect/platform-bun/BunServices";
+import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as CommandRunner from "../../src/platform/command-runner";
+import * as ScratchDirectory from "../../src/platform/scratch-directory";
 import {
   make,
   reviewEngineImplementations,
@@ -30,6 +34,13 @@ test("registry metadata describes only the available implementations", () => {
     {
       engine: "openai",
       provider: "openai",
+      transport: "cloud",
+      acceptsAnyModel: true,
+    },
+    {
+      engine: "codex-cli",
+      provider: "openai",
+      defaultModel: "default",
       transport: "cloud",
       acceptsAnyModel: true,
     },
@@ -99,6 +110,7 @@ test("registry rejects unsupported combinations with current capabilities", asyn
       supportedSelections: [
         "engine=fake, provider=fake, model=fake-reviewer-v1",
         "engine=openai, provider=openai, model=<required>",
+        "engine=codex-cli, provider=openai, model=default",
       ],
     }),
   );
@@ -131,6 +143,7 @@ test("registry requires an explicit model for OpenAI", async () => {
       supportedSelections: [
         "engine=fake, provider=fake, model=fake-reviewer-v1",
         "engine=openai, provider=openai, model=<required>",
+        "engine=codex-cli, provider=openai, model=default",
       ],
     }),
   );
@@ -144,7 +157,15 @@ test("live registry layer reads a non-empty OpenAI key offline", async () => {
       model: "gpt-example",
     });
   }).pipe(
-    Effect.provide(layer),
+    Effect.provide(
+      layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(CommandRunner.layer, ScratchDirectory.layer).pipe(
+            Layer.provide(BunServices.layer),
+          ),
+        ),
+      ),
+    ),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromUnknown({

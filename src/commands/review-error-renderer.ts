@@ -112,6 +112,8 @@ export const renderReviewError = (error: RunReviewError): string =>
     ReviewEngineAuthenticationError: (engineError) =>
       engineError.provider === "openai"
         ? "Review engine authentication failed for provider openai. Set OPENAI_API_KEY to a valid API key and try again."
+        : engineError.provider === "codex-cli"
+        ? "Review engine authentication failed for the Codex CLI. Run `codex login` to use a ChatGPT plan, or set CODEX_API_KEY, and try again."
         : `Review engine authentication failed for provider ${escapeTerminalText(engineError.provider)}.`,
     ReviewEngineConfigurationError: (engineError) =>
       `Invalid ${escapeTerminalText(engineError.engine)} configuration at ${escapeTerminalText(engineError.field)}: ${escapeTerminalText(engineError.message)}`,

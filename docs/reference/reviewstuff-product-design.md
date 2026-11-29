@@ -589,10 +589,10 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 | 處置 | Plans |
 |---|---|
-| 已完成 | 053（diff 過大只跳過該檔，2026-11-30）、032（exit code 契約與 `--fail-on`，2026-11-30）、057（report 與 finding 契約 v2，2026-11-30） |
+| 已完成 | 053（diff 過大只跳過該檔，2026-11-30）、032（exit code 契約與 `--fail-on`，2026-11-30）、057（report 與 finding 契約 v2，2026-11-30）、058（Codex CLI engine，2026-11-30） |
 | 沿用 | 025、024（排除）、054、055（engines）、038、039、045、046（上手與文件） |
 | 改寫 | 020 改為「從 merge-base review 到工作樹」，併入原本的 021；056 依 §5.8「Eval」改為內部 harness |
-| 新增 | 058（Codex CLI engine）、059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
+| 新增 | 059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
 | 刪除 | 019（`--from`）、021（併入 020）、022（自動推斷 base）、023（`--path`）、048（`config show`）：沒有情境支撐 |
 
 ### 6.4 新 roadmap

@@ -9,13 +9,18 @@ import * as ConfigService from "./config/config-service";
 import * as ReviewEngineRegistry from "./engines/review-engine-registry";
 import * as GitService from "./git/git-service";
 import * as CommandRunner from "./platform/command-runner";
+import * as ScratchDirectory from "./platform/scratch-directory";
 
-const AppLive = GitService.layer.pipe(
-  Layer.provide(CommandRunner.layer),
-  Layer.merge(ConfigService.layer),
-  Layer.merge(ReviewEngineRegistry.layer),
-  Layer.provideMerge(BunServices.layer),
-);
+const PlatformLive = Layer.mergeAll(
+  CommandRunner.layer,
+  ScratchDirectory.layer,
+).pipe(Layer.provideMerge(BunServices.layer));
+
+const AppLive = Layer.mergeAll(
+  GitService.layer,
+  ConfigService.layer,
+  ReviewEngineRegistry.layer,
+).pipe(Layer.provideMerge(PlatformLive));
 
 const rootCommand = Command.make("reviewstuff").pipe(
   Command.withDescription("Review Git changes with an AI engine."),

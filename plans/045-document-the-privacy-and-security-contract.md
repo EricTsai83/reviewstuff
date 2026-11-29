@@ -14,7 +14,7 @@ reporting流程。
 本機狀態的查看範例；定義 security report channel與 supported versions。
 
 **Accept:** 清楚說 secret detection 非保證；明載 OpenAI 與 Anthropic engine 的 transport 是 `cloud`、資料會送到該供應商，
-`local-only` 下不可用；明載 058 的 Codex CLI engine 是 cloud transport、內容會送到 OpenAI；只有 fake 與 054 的 loopback OpenAI-compatible engine 是 local transport，非 loopback endpoint 一律是 cloud；privacy內容與 normalized request 及本機狀態一致；沒有非 v1 feature承諾；明載跨輪狀態只存 fingerprint、
+`local-only` 下不可用；明載 `codex-cli` engine 是 cloud transport、內容會送到 OpenAI；只有 fake 與 054 的 loopback OpenAI-compatible engine 是 local transport，非 loopback endpoint 一律是 cloud；privacy內容與 normalized request 及本機狀態一致；沒有非 v1 feature承諾；明載跨輪狀態只存 fingerprint、
 finding 狀態、dismiss 理由、scope 端點與輪數，不存 diff 或 source；明載 brief 的 commit 摘要快取含模型產生的程式碼摘要、
 可以刪除後重建；兩者的存放位置都需保持被 git ignore；provider 失敗的 attempt metadata 只存在於 terminal output。
 

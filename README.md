@@ -21,8 +21,23 @@ review:
 ```
 
 An engine is required: without `review.engine` or `--engine`, `review` exits 2
-instead of guessing. The `openai` engine needs a `model`, `OPENAI_API_KEY`, and
-cloud transport (see `privacy` below). The `fake` engine only reports
+instead of guessing. Two real engines are available, and both need cloud
+transport (see `privacy` below):
+
+- `openai` calls the OpenAI Responses API. It needs a `model` and
+  `OPENAI_API_KEY`.
+- `codex-cli` runs the installed Codex CLI (`codex exec`). Sign in once with
+  `codex login` to use a ChatGPT plan during development, or set
+  `CODEX_API_KEY` in CI; `model` is optional and defaults to Codex's own
+  choice. reviewstuff still assembles the diff itself and runs Codex as a plain
+  model call: in an empty temporary directory, with its shell tool, project
+  instructions, user config, and rules disabled, and with the prompt on stdin.
+
+```bash
+codex login
+reviewstuff review --engine codex-cli --privacy cloud-allowed
+```
+ The `fake` engine only reports
 `REVIEWSTUFF_FAKE_FINDING` markers and exists for tests; it is never selected
 implicitly and must be chosen with `--engine fake` or `engine: fake`.
 

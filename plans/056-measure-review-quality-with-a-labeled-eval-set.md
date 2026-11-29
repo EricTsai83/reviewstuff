@@ -36,7 +36,7 @@ source: fix-commit   # fix-commit | revert | hand-written
 **評分（藍圖 §5.8）：** finding 落在 target 行範圍 ±2 行即算命中；同一 target 被多個 finding 命中只算一次；
 severity 與文字不參與判定。每個 case 取樣 2 次，兩次不一致時補第 3 次。
 
-**指標：** recall、guard 的誤報率、總耗時；summary 記錄 prompt、模型、engine 版本（058 記錄的 Codex CLI 版本）
+**指標：** recall、guard 的誤報率、總耗時；summary 記錄 prompt、模型、engine 版本（使用 `codex-cli` 時由 harness 執行 `codex --version` 記錄；report 目前不含 engine 版本）
 的 hash，與指定的 baseline 並列比較。
 
 **In:** case schema 與 decoder、runner（`scripts/eval.ts`，不是 CLI 指令）、`add --from-fix`、matching 與 metrics 的
