@@ -489,6 +489,7 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 
   預設沒有門檻，所以 findings 不影響 exit code；`incomplete` 一律是 `2`，不會因為沒設門檻而變成 `0`。
 - Pre-existing 永遠不觸發 gate。
+- 沒有設定 engine 時直接報錯（exit `2`），不會默默改用 fake engine。fake engine 只認得測試用的標記，對真實程式碼一律回報「沒有 finding」，默默使用它等於讓沒設定好的工廠永遠通過。fake 只能用 `--engine fake` 明確指定，供測試使用。
 - 無法完成（timeout、coverage 不完整）時 verdict 為 `incomplete`，不得被當作「沒有問題」（Claude 的「缺少計數行就視為沒有結論」）。
 
 ### 5.7 Privacy

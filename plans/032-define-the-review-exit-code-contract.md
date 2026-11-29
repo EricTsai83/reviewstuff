@@ -14,6 +14,7 @@ execution failure、usage error，以及 coverage 不完整：有檔案因資源
 即使沒設 `--fail-on` 也不能回 0；binary、media 這類政策性排除不算不完整。分類與 025 的 `coverage.complete` 語意一致；
 025 之前先以現有 coverage schema 逐一歸類每種 skip，025 只把同一套分類集中成 policy。`--fail-on` flag 與
 config 欄位、severity threshold ordering、human/JSON 一致的 exit 行為、documented contract、
+移除 engine 的 fake 預設值（`src/engines/review-engine-registry.ts` 的 `selection.engine ?? "fake"`）：沒設定 engine 時回設定錯誤（exit 2），fake 只能用 `--engine fake` 或 config 明確指定，README 範例同步改成真實 engine；
 usage-error exit code 驗證：實測 CLI parser 對 unknown flag/invalid value 的 exit code，若為 1
 （與 findings gate 相同），必須把 usage error 對應到 2（或其他非 1 的 code）——CI 不能把「打錯
 flag」誤判成「有 findings」。
@@ -31,5 +32,5 @@ e2e assertions；terminal render 顯示 gate 結果、JSON path 只以 exit code
 
 **Accept:** 未設 `--fail-on` 且 coverage 完整時既有行為不變；coverage 不完整時回 2 且有 e2e 佐證；gate 只依賴 report 內容且 deterministic；execution
 failure 與 findings gate 不共用同一 code；usage error 不與 findings gate 共用 exit 1，且有 e2e 佐證；
-human 與 `--json` path 對相同輸入回傳相同 exit code；contract 文件化，039 與 docs plans
+沒設定 engine 的 review 回 2 而不是以 fake engine 回 0，且有 e2e 佐證；human 與 `--json` path 對相同輸入回傳相同 exit code；contract 文件化，039 與 docs plans
 沿用而非各自定義。
