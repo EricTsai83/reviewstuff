@@ -1,6 +1,6 @@
 # reviewstuff 產品設計藍圖
 
-- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.5 內建狀態機行為檢查、§4.6 幫開發者維持對產品的理解、§5.10 借鏡 pstack；2026-11-18 修訂：§2.7 更正 T3 eval 的描述，§5.8 eval 先作為內部工具）
+- **日期：** 2026-11-08（2026-11-12 修訂：所有能力內建，不連結外部 skill；§4.6 內建狀態機行為檢查、§4.7 幫開發者維持對產品的理解（當時編號為 §4.5、§4.6）、§5.10 借鏡 pstack；2026-11-18 修訂：§2.7 更正 T3 eval 的描述，§5.8 eval 先作為內部工具；2026-11-29 修訂：定位收斂為「AI 工廠裡的 review 節點」，改寫 §0，新增 §4.1（在 AI 工廠中的位置），改寫 §4.3–§4.5（目標使用者、核心價值主張、非目標），其後小節順延一號，§3 補上 tstack，§7.2 補上 skill 的停止條件）
 - **狀態：** 草案，待確認方向後取代 `reviewstuff-product-positioning.md` 並重新規劃 `plans/`
 - **讀者：** 決定產品方向與後續 plan 的人
 - **上游：** [《使用情境設計》](reviewstuff-usage-scenarios.md)。指令、檔位與輸出都從情境推導；兩份衝突時以情境文件為準。
@@ -10,9 +10,15 @@
 ## 0. 結論先講
 
 1. **產品仍然有價值，但要換一個位置。** 「一個人寫完程式、請 AI 再看一眼」已經被 Claude Code
-   `/code-review`、Codex `/review` 免費覆蓋；「GitHub PR 上的託管式 AI review」已經被 Claude Code Review、
-   CodeRabbit、Macroscope 覆蓋。reviewstuff 不該再做「又一個通用 AI reviewer」。
-2. **剩下沒被滿足、而且 reviewstuff 現有地基剛好對得上的區塊有四個：**
+   `/code-review`、Codex `/review` 免費覆蓋，pstack、tstack 這類 skill 更把證據要求、多輪收斂、防止範圍擴大都寫成
+   prompt，個人在 harness 裡放一個 skill 加一份 `REVIEW.md` 就夠了；「GitHub PR 上的託管式 AI review」已經被
+   Claude Code Review、CodeRabbit、Macroscope 覆蓋。reviewstuff 不該再做「又一個通用 AI reviewer」。
+2. **定位：AI 工廠裡的 review 節點。** AI 工廠是由 agent 串起來、沒有人在旁邊盯的流程：寫 → 驗證 → review →
+   開 PR → merge。tstack `full-send` 與 pstack `autopilot-full` 都是這種流程，而且有一致的分工：需要判斷的節點用
+   skill，需要確定性的節點（等待、狀態、關卡）用 CLI 或 script（tstack `pr-wait`、pstack `watch-pr`）。review
+   節點需要的五件事全都屬於後者：**獨立於寫程式的 agent**、**穩定的關卡訊號**、**跨輪狀態**、**結論不明確時不能
+   算通過**、**換模型後能證明沒退步**。skill 只能靠模型自律做到這些，reviewstuff 用程式保證（§4.1「在 AI 工廠中的位置」）。
+3. **剩下沒被滿足、而且 reviewstuff 現有地基剛好對得上的區塊有四個**，都是 review 節點的必要條件：
    - **本機優先、模型中立的 review engine**：託管服務不讓你選模型、不支援 ZDR/HIPAA/CMEK、只支援 GitHub；
      harness 內建 review 綁定自家模型。需要本地模型、GitLab/Gerrit、自架或受管制環境的團隊沒有好選項。
    - **給 agent 迴圈用、會收斂的 reviewer**：agent 寫 → review → 修的迴圈需要穩定的 machine contract、
@@ -21,10 +27,15 @@
    - **可量測的 reviewer**：每次改 prompt、模型、規則都能用自己的 incident/revert 案例重新評分。
      業界最佳實踐明確要求這件事，但沒有任何開源 review 工具內建。
    - **幫開發者維持對產品的理解**：AI 寫的 code 越多，開發者越讀不完每一行，久了會失去對產品的掌控。
-     現有 reviewer 只回答「有沒有 bug」，不回答「AI 改了什麼、產品現在變成怎樣、我該看哪裡」（§4.6「幫開發者維持對產品的理解」）。
-3. **一句話定位：** reviewstuff 是**本機優先、模型中立、為 agent 迴圈與 CI 設計、內建評測的 code review
-   engine**：幫 agent 收斂，也幫開發者理解。它是別人呼叫的引擎，不是 PR 介面，也不做 merge 決策。
-4. **現有程式碼地基保留**（git、config、privacy、redaction、engine 抽象），**review 核心重做**，
+     現有 reviewer 只回答「有沒有 bug」，不回答「AI 改了什麼、產品現在變成怎樣、我該看哪裡」（§4.7「幫開發者維持對產品的理解」）。
+4. **一句話定位：** reviewstuff 是 **AI 工廠裡的 review 節點**：本機優先、模型中立、內建評測，讓 skill、
+   編排器或 CI 呼叫，回傳可信的結論並保存跨輪狀態；也幫監督工廠的人看懂工廠改了什麼。它不是 PR 介面、不是編排器，
+   也不做 merge 決策。
+5. **這是定位收斂，不是轉向。** 2026-11-08 版已經把 reviewstuff 定為「別人呼叫的引擎」，§5（產品架構）的管線、
+   finding schema、收斂、gate 政策、eval 都是節點需要的介面，照樣沿用。改變的是優先順序：介面契約（輸入、
+   JSON、exit code、重跑結果一致）先於 review 品質；主要使用者從「在 harness 裡的開發者」改為「呼叫它的 skill、
+   編排器與 CI」；個人臨時 review 讓給 skill。
+6. **現有程式碼地基保留**（git、config、privacy、redaction、engine 抽象），**review 核心重做**，
    **plans 全部依本文件重新規劃**。
 
 ---
@@ -37,7 +48,8 @@
 | 實務觀點 | [poteto：formal methods 與 statechart](https://x.com/poteto/status/2118416074601545968)、[statechart companion skill](https://x.com/poteto/status/2113398433977659654)、[「不需要 software factory」](https://x.com/poteto/status/2118613050462728659) | 分層驗證、在意圖層級 review、確定性優先 |
 | 產品文件 | [Claude Code Review](https://code.claude.com/docs/en/code-review)、[Customize（REVIEW.md）](https://code.claude.com/docs/en/code-review-customize)、[Pull requests（severity、re-review）](https://code.claude.com/docs/en/code-review-pull-requests)、[本機 /code-review](https://code.claude.com/docs/en/code-review-local) | 託管服務與本機指令的完整行為 |
 | 原始碼 | Codex（`codex-rs` review task 與 rubric）、Claude Code `code-review` / `pr-review-toolkit` plugin、[Alibaba OCR](https://github.com/alibaba/open-code-review)、[Qodo PR-Agent](https://github.com/qodo-ai/pr-agent)、[Shippie](https://github.com/mattzcarey/shippie)、[pstack](https://github.com/cursor/plugins/tree/main/pstack)（獨立使用的同步 mirror：[backnotprop/pstack](https://github.com/backnotprop/pstack)）、[T3 Code](https://github.com/pingdotgg/t3code)（`.macroscope/`、`.coderabbit.config.ts`、`evals/`、review comment UX） | 架構、context 策略、finding schema、驗證、預算、評測 |
-| 工作流程 | pstack guide（`docs/guide/01`–`10`）與 skill：`interrogate`、`blast-radius`、`statechart`、`create-formal-verification-skill`、`maintain-formal-verification-skill`、`correct` | 證據要求、丟棄理由、驗證與程式碼的同步、深層驗證的使用時機 |
+| 工作流程 | pstack guide（`docs/guide/01`–`10`）與 skill：`interrogate`、`blast-radius`、`statechart`、`create-formal-verification-skill`、`maintain-formal-verification-skill`、`correct`、`poteto-mode` 的 `autopilot-full` 與 `babysit` playbook | 證據要求、丟棄理由、驗證與程式碼的同步、深層驗證的使用時機、工廠流程中的驗證分工 |
+| 工作流程 | [tstack](https://github.com/t3dotgg/tstack)：`sol-loop`、`council`、`full-send`、`babysit-pr`（含 `pr-wait` script） | 多輪 review 的預算與記錄、防止範圍擴大、工廠流程中 skill 與 script 的分工 |
 
 不採用任何第三方 benchmark 數字作為依據；品質判斷一律等自己的 eval（§7「如何確認方向是對的」）。
 
@@ -127,11 +139,14 @@
 | 託管 PR 服務 | Claude Code Review、CodeRabbit、Macroscope | 供應商雲端 | 供應商選 | diff＋周邊程式碼 | 有（投票） | REVIEW.md / 設定檔 | 有 | ❌（Claude：不支援 ZDR/HIPAA/CMEK，限 GitHub） |
 | harness 內建 | `/code-review`、Codex `/review`、ultrareview | 開發者 session / 雲端沙箱 | 綁自家 | agent 自己讀 repo | Claude 有，Codex 無 | CLAUDE.md / AGENTS.md | ❌ 無跨輪狀態 | 部分 |
 | 開源 CLI | OCR、PR-Agent、Shippie | 本機或 CI | 可選 | OCR/Shippie 用 agent，PR-Agent 只用 diff＋函式範圍 | OCR 有 | 各自格式 | ❌ PR-Agent 有部分 | ✅ |
-| skill | pstack、Claude plugin | 開發者 session | 跟 harness | agent 讀 repo，pstack 會實際執行 | 有（最嚴格） | skill 本身 | ❌ | 跟 harness |
+| skill | pstack、tstack、Claude plugin | 開發者 session | 跟 harness；tstack 刻意用別家模型 | agent 讀 repo，pstack 會實際執行 | 有（pstack 最嚴格） | skill 本身 | ⚠️ tstack `sol-loop` 有輪數預算與記錄，但存在 agent context 裡 | 跟 harness |
 
 **觀察：**
 
-- 「跨輪收斂」只有託管服務做得好，本機工具都沒有。
+- 「跨輪收斂」只有託管服務做得好，本機工具都沒有；skill 能做，但狀態遇到 compaction、換 session 或換 agent
+  就會遺失，也沒有穩定的輸出可以當關卡。
+- 託管服務的 review 邏輯本身也是 md 檔（Macroscope check-run agent 是帶 frontmatter 的 markdown），它們賣的是
+  「可靠地執行這些規則」的平台、強制執行與組織層級的資料累積，不是 prompt。
 - 「內建 eval」沒有任何工具提供給使用者；Claude Code 團隊自己另外寫，T3 也為自訂的 Macroscope review 檢查另外寫了 eval。
 - 「本機＋模型中立＋有驗證」只有 OCR 接近，但它沒有跨輪狀態、沒有 eval、預設排除測試檔。
 
@@ -139,11 +154,39 @@
 
 ## 4. reviewstuff 的位置
 
-### 4.1 在六層防線中的位置
+### 4.1 在 AI 工廠中的位置
+
+**分工原則：需要判斷的節點用 skill，需要確定性的節點用 CLI。** 這是 tstack `full-send` 與 pstack `autopilot-full`
+的實際做法。節點符合下列任一條件，才值得做成 CLI：
+
+1. **要當關卡**：結果決定流程往下走還是退回。
+2. **要跨輪保存狀態**：狀態不能放在會被壓縮、會換手的 agent context 裡。
+3. **要獨立於作者**：寫程式的 agent 不能控制審查它的節點。
+4. **要能量測**：換模型或換規則後要能證明品質沒有變差。
+5. **要在沒有 agent 的地方跑**：CI、排程。
+
+review 節點五條全中，所以由 reviewstuff 負責；其他節點（寫 code、決定修或駁回、開 PR、盯 CI）交給 skill 與編排器。
+
+| 工廠裡 review 節點需要的 | skill 的做法 | reviewstuff 的做法 |
+|---|---|---|
+| 不被寫程式的 agent 左右 | 作者自己叫、自己解讀 | 獨立程序；規則從舊側讀，改動不能放寬自己的規則（§5.3「規則系統」） |
+| 穩定的關卡訊號 | 自然語言輸出 | `verdict`、`counts`、exit code（§5.4「Finding schema v2」、§5.6「Gate 政策」） |
+| 跨輪不重複回報、有上限 | 靠模型維護記錄 | fingerprint 與 `.reviewstuff/` 狀態，由程式數輪數（§5.5「收斂」） |
+| 結論不明確不能當通過 | timeout 可能被當成沒問題 | `incomplete` 不算通過 |
+| 換模型後能證明沒退步 | 沒有 | eval（§5.8「Eval」） |
+
+**呼叫方式。** skill 或編排器在「寫完、要交差前」呼叫 `reviewstuff review --json`，依 `verdict` 決定修、駁回或往下走；
+駁回寫回 reviewstuff 的狀態，下一輪就不會重複回報。迴圈的控制（輪數、何時停）在 reviewstuff 的程式裡，
+不開放給呼叫端用參數調整，也不寫在給模型讀的規則檔裡。
+
+**介面契約先於品質。** 節點能不能接進工廠，取決於輸入（diff 範圍、規則檔）、輸出 JSON、exit code、重跑結果一致；
+這些要先穩定，review 品質再靠 eval 逐步提升。
+
+### 4.2 在六層防線中的位置
 
 | 層 | 誰在做 | reviewstuff |
 |---|---|---|
-| 1. 作者端驗證＋新 context review | harness、skill | ✅ **主戰場**：agent 在迴圈中呼叫，取得結構化、會收斂的 finding；開發者用 brief 理解 AI 改了什麼（§4.6「幫開發者維持對產品的理解」） |
+| 1. 作者端驗證＋新 context review | harness、skill | ✅ **主戰場**：工廠裡的 skill 或編排器在迴圈中呼叫，取得結構化、會收斂的 finding；監督工廠的人用 brief 理解 AI 改了什麼（§4.7「幫開發者維持對產品的理解」） |
 | 2. 每個 PR 的 AI review | 託管服務、開源 CLI | ✅ **主戰場**：給不能或不想用託管服務的團隊，在自己的 CI 跑 |
 | 3. 可擋的 security review | 託管服務、`/security-review` | ⚪ 用規則與 blocking 政策支援，不另做產品 |
 | 4. CI 檢查 | lint、型別、測試 | ⚪ 提供 exit code 與機器可讀輸出，接進既有 CI |
@@ -151,41 +194,50 @@
 | 6. merge queue、flag、rollback | 平台 | ❌ 不做 |
 | 改進迴圈：incident → eval | 各團隊自己做 | ✅ **差異化**：內建 eval |
 
-### 4.2 目標使用者
+### 4.3 目標使用者
 
-1. **在 agent 迴圈裡呼叫 reviewer 的開發者與 agent**：Claude Code、Codex、Cursor、OpenCode 等任何 harness。
-2. **不能把程式碼交給託管服務的團隊**：受管制產業、ZDR、自架 Git、air-gapped、只允許本地模型。
+1. **呼叫 review 節點的 AI 工廠**：串起寫 → review → 修的 skill（tstack `full-send` 這類）、編排器（T3 Code、
+   GitHub Actions、harness 的無頭模式 `claude -p`、`codex exec`）與 CI。它們需要的是穩定的介面，不是聊天式回饋。
+2. **不能把程式碼交給託管服務的團隊**：受管制產業、ZDR、自架 Git、air-gapped、只允許本地模型。他們要在自己的
+   工廠或 CI 裡放一個 review 關卡，但 CodeRabbit、Macroscope 這類託管服務用不了。
 3. **想要可量測、可調校 reviewer 的團隊**：要用自己的 incident 驗證 reviewer 設定的人。
-4. **大部分 code 由 AI 寫、仍想掌握產品的開發者**：第一版的「reviewer」就是開發者自己，在本機、開 PR 之前，
-   看懂 AI 剛做了什麼，並持續追上產品在高層次的變化（§4.6「幫開發者維持對產品的理解」）。
+4. **監督工廠、仍想掌握產品的開發者**：大部分 code 由 AI 寫，開發者看懂 AI 剛做了什麼，並持續追上產品在高層次的
+   變化（§4.7「幫開發者維持對產品的理解」）。
 
-### 4.3 核心價值主張
+**不是目標使用者：** 只想在 harness 裡請 AI 再看一眼的個人。skill 加 `REVIEW.md` 或內建的 `/code-review` 已經夠用。
+
+### 4.4 核心價值主張
 
 | 價值 | 為什麼別人沒做好 |
 |---|---|
+| **獨立於作者的關卡** | skill 由寫程式的 agent 自己叫、自己解讀結果；託管服務獨立，但只在 PR 上跑 |
+| **穩定的介面契約** | skill 輸出自然語言；harness 內建 review 沒有機器可讀的結論 |
 | **本機優先、模型中立** | 託管服務不給選模型、限 GitHub、不支援受管制設定；harness 綁自家模型 |
 | **獨立的第二意見** | 同一個 agent 與模型家族 review 自己寫的程式，盲點相同；pstack 與 show-me-your-work 都要求跨模型家族 |
-| **agent 迴圈會收斂** | 本機工具沒有跨輪狀態；這是 agent 作者最痛的地方 |
+| **agent 迴圈會收斂** | 本機工具沒有跨輪狀態；skill 的記錄存在 agent context 裡，會遺失；這是 agent 作者最痛的地方 |
 | **可量測** | 沒有任何工具內建 eval |
 | **一份規則、任何 harness** | 本機 `/code-review` 不讀 `REVIEW.md`，Codex 讀 `AGENTS.md`；reviewstuff 讀同一份規則，不論誰呼叫 |
 | **資料流可控** | 預設 local-only、送出前 redaction、`--dry-run-request` 預覽 |
 | **不因 AI 寫 code 而失去掌控** | 其他 reviewer 只輸出 finding；PR 摘要只描述單一 PR，不追蹤「我上次看懂之後產品變了什麼」 |
 
-### 4.4 非目標
+### 4.5 非目標
 
 - PR 介面、inline comment 的 GitHub App、託管服務
+- 編排器或 workflow engine：串節點、排程、重試、盯 PR 交給 T3 Code、GitHub Actions、harness 無頭模式與 skill
+- 跟 skill 搶「個人臨時請 AI 再看一眼」
+- 讓呼叫端用參數調整迴圈（輪數上限、停止條件）；迴圈控制由 reviewstuff 的程式決定
 - merge 決策、人類核准流程、merge queue
 - 自動修 code（交給呼叫它的 agent）
 - 呼叫、偵測或建議任何外部 skill 或工具（pstack、TLA+ 工具、其他 reviewer）。使用者不一定知道它們，它們也可能
   隨時改名或消失。**所有 review 能力都內建在 reviewstuff，依賴一律鎖在 lockfile 裡**；外部專案只當設計參考（§5.10「借鏡 pstack 一覽」）。
 - 要求使用者另外安裝執行環境（Java、mise、外部 CLI）
 - 讓使用者另外撰寫或維護規格（TLA+ spec、驗證宣告）
-- 產生並寫入 repo 的文件或 wiki，或要求使用者維護架構文件；理解相關的輸出一律從程式碼與 git 歷史推導、可重建（§4.6「幫開發者維持對產品的理解」）
+- 產生並寫入 repo 的文件或 wiki，或要求使用者維護架構文件；理解相關的輸出一律從程式碼與 git 歷史推導、可重建（§4.7「幫開發者維持對產品的理解」）
 - codebase 問答聊天（呼叫 reviewstuff 的 harness 已經能做）
 - review 沒有程式碼的抽象計畫或設計文件（pstack：對抽象計畫做對抗式 review 只會想像出不會發生的風險，先用 prototype 回答問題）
 - 成本報表
 
-### 4.5 內建的狀態機行為檢查（`deep`）
+### 4.6 內建的狀態機行為檢查（`deep`）
 
 **想法來源。** poteto 用 statechart 把 AI 寫的大量程式碼縮成一張狀態圖，在「行為是否符合意圖」這個層次 review，
 藉此找到很多 bug。reviewstuff 把這個想法內建，不需要使用者寫 spec、裝工具或知道任何 skill。
@@ -211,7 +263,7 @@
 
 **採用門檻。** 這整個能力要在 eval 的狀態機類 bug case 上，證明 `deep` 加上行為檢查的 recall 高於不加，才會出貨。
 
-### 4.6 幫開發者維持對產品的理解
+### 4.7 幫開發者維持對產品的理解
 
 **問題。** AI 寫 code 變快之後，瓶頸變成人能不能看懂改動（Addy、poteto）。開發者讀不完每一行，久了只知道
 「功能有了」，卻不知道產品現在怎麼運作、AI 順手改了什麼。review 除了回答「有沒有 bug」，也要回答
@@ -235,7 +287,7 @@
 | **注意力清單** | 依風險排序的「先看這裡」，每項附理由：公開契約、schema、權限、並行、設定 | 規則與路徑，LLM 補理由 |
 | **影響範圍** | 改到的 symbol 有多少呼叫端；哪些改到的函式沒有任何測試碰到 | 確定性（沿用 Context 階段的 symbol 與測試對應） |
 | **待確認問題** | 不確定的地方寫成問題（「這裡移除了重試，是刻意的嗎？」），不硬寫成 finding | LLM |
-| **行為差異圖** | 流程類改動的前後狀態圖 | 只有 `deep`（§4.5「內建的狀態機行為檢查」） |
+| **行為差異圖** | 流程類改動的前後狀態圖 | 只有 `deep`（§4.6「內建的狀態機行為檢查」） |
 
 不增加依序執行的 LLM 階段：LLM 部分和 Find 同一個 request，其餘是確定性計算。`quick` 只產生確定性部分，
 因為它主要給 agent 迴圈用。
@@ -265,7 +317,7 @@ artifact；要不要貼到 PR 由使用者的 CI 決定，reviewstuff 不做 PR 
 
 **參考來源。** pstack `in-your-own-words`（重述意圖）、`show-me-your-work`（Attention 段落）、`blast-radius`、
 `teach`／`how`（用高層次語言解釋）；poteto（縮小要 review 的範圍）；PR-Agent `/describe` 的 walkthrough 與
-ticket compliance；Macroscope approvability。全部由 reviewstuff 自己實作（§4.4「非目標」）。
+ticket compliance；Macroscope approvability。全部由 reviewstuff 自己實作（§4.5「非目標」）。
 
 ---
 
@@ -284,7 +336,7 @@ Scope ─▶ Select ─▶ Plan ─▶ Context ─▶ Find ─▶ Verify ─▶ 
 | **Select** | 排除 binary、lockfile、generated、vendor、過大檔案、`.reviewstuffignore`；每個排除都寫入 coverage 並附理由 | 確定性 | OCR、PR-Agent、Macroscope ignore |
 | **Plan** | 以**整個檔案**為單位分組；依風險排序（路徑規則＋變更類型）；決定每組深度 | 確定性為主，可選 LLM 分組 | OCR、Addy 風險分級 |
 | **Context** | 函式範圍（`-W`）、小檔整份、變更 symbol 的定義與呼叫端、對應測試、**意圖**（commit message、`--intent`）、適用的規則 | 確定性（quick/standard）；有上限的 agent（deep） | Addy、PR-Agent、OCR、pstack |
-| **Find** | 每組一個 request，**平行執行**；同一個 request 也產出 brief 的意圖落差、注意力理由與待確認問題（§4.6「幫開發者維持對產品的理解」） | LLM | OCR、Claude |
+| **Find** | 每組一個 request，**平行執行**；同一個 request 也產出 brief 的意圖落差、注意力理由與待確認問題（§4.7「幫開發者維持對產品的理解」） | LLM | OCR、Claude |
 | **Verify** | 每組一次獨立驗證；可指定不同模型家族。保留條件：問題成立**而且**破壞陳述的意圖或違反規則；同根因的合併；被丟掉的候選記錄理由 | LLM | Claude Code Review、OCR、pstack `interrogate` |
 | **Rank** | 去重、分成 Important / Nit / Pre-existing、套用 nit 上限、依規則調整嚴重度；Important 至少要有 `cited` 證據，否則降級；判斷是否建議改用 `deep`（`recommendedTier`） | 確定性＋規則 | Claude Code Review、pstack |
 | **Converge** | 對照上一輪：新增 / 仍未解 / 已修 / 已駁回；計算輪數 | 確定性 | Addy、Claude re-review |
@@ -298,7 +350,7 @@ Scope ─▶ Select ─▶ Plan ─▶ Context ─▶ Find ─▶ Verify ─▶ 
 |---|---|---|---|---|---|---|
 | `quick` | 確定性擴充 | 各組平行 | ❌ | 1 | Agent 邊寫邊檢查 | 不能（`final: false`） |
 | `standard`（預設） | 確定性擴充 | 各組平行 | 每組一次 | 2 | Agent 交差前的關卡、接手 AI 的成果、團隊 PR 的 CI review | 能 |
-| `deep` | ＋有輪數上限的 agent（read、grep），記錄讀過哪些檔案 | 各組平行；含狀態機邏輯的組另做行為檢查（§4.5「內建的狀態機行為檢查」） | 每組一次，可跨模型家族 | 2（agent loop 內多輪） | 改到關鍵流程 | 能 |
+| `deep` | ＋有輪數上限的 agent（read、grep），記錄讀過哪些檔案 | 各組平行；含狀態機邏輯的組另做行為檢查（§4.6「內建的狀態機行為檢查」） | 每組一次，可跨模型家族 | 2（agent loop 內多輪） | 改到關鍵流程 | 能 |
 
 誰選檔位：`quick` 由 agent 依 agent 使用說明選；`standard` 是 agent 交差前、開發者手動與 CI 的預設；`deep` 由路徑規則
 自動升級，或開發者看到 `recommendedTier` 後決定。pre-commit、pre-push 沒有對應情境，不另外設計（情境文件 §4.2「三個檔位」）。
@@ -362,7 +414,7 @@ interface ReviewReportV8 {
     paths: string[]
     reason: string         // 例如「新增了付款逾時的狀態轉換」「Important finding 只有 cited 證據」
   }
-  behavior?: Array<{       // 只有 deep 的狀態機行為檢查會產生（§4.5「內建的狀態機行為檢查」）
+  behavior?: Array<{       // 只有 deep 的狀態機行為檢查會產生（§4.6「內建的狀態機行為檢查」）
     name: string           // 流程名稱，例如 "checkout"
     before: string         // Mermaid
     after: string          // Mermaid
@@ -378,7 +430,7 @@ interface ReviewReportV8 {
     }>
     derived: true          // 提醒讀者：從程式碼推導，未經窮舉檢查
   }>
-  brief?: {                // 給人看的理解輔助（§4.6「幫開發者維持對產品的理解」）；不影響 verdict 與 counts
+  brief?: {                // 給人看的理解輔助（§4.7「幫開發者維持對產品的理解」）；不影響 verdict 與 counts
     offIntent: Array<Anchor & { reason: string }>   // 跟意圖無關的改動
     structural: Array<Anchor & {
       kind: "module" | "api" | "schema" | "config" | "dependency" | "external-call" | "test"
@@ -406,8 +458,8 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 - `dropped` 讓「被過濾掉什麼、為什麼」可稽核，使用者能推翻判斷，也能拿來調 eval（pstack `interrogate` 的 Dropped 段落）。
 - `recommendedTier` 把「這裡需要更深的檢查」與「這裡有 bug」分開，避免用 finding 表達不確定；建議的永遠是
   reviewstuff 自己的檔位，不是外部工具。
-- `behavior` 讓人用一張差異圖確認流程改變是否符合意圖，縮小要逐行讀的範圍（§4.5「內建的狀態機行為檢查」）。
-- `brief` 和 findings 分開：理解輔助不會被當成問題，也不會影響 gate；每一項都用和 finding 相同的 `Anchor` 確認出處（§4.6「幫開發者維持對產品的理解」）。
+- `behavior` 讓人用一張差異圖確認流程改變是否符合意圖，縮小要逐行讀的範圍（§4.6「內建的狀態機行為檢查」）。
+- `brief` 和 findings 分開：理解輔助不會被當成問題，也不會影響 gate；每一項都用和 finding 相同的 `Anchor` 確認出處（§4.7「幫開發者維持對產品的理解」）。
 
 ### 5.5 收斂（agent 迴圈）
 
@@ -451,7 +503,7 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 - **指標：** recall、guard 的 false-positive rate、收斂所需輪數、總耗時。
 - **比較：** 與 baseline 比較，摘要記錄 prompt、規則與模型的 hash。
 - reviewstuff 本身的開發也用同一套 harness，任何 prompt、模型、規則變更都要重新評分。
-- **brief 的評分：** 混入無關改動的 case 量意圖落差的命中率；「邏輯改動被標成可略讀」必須為零；出處有效率（§4.6「幫開發者維持對產品的理解」）。
+- **brief 的評分：** 混入無關改動的 case 量意圖落差的命中率；「邏輯改動被標成可略讀」必須為零；出處有效率（§4.7「幫開發者維持對產品的理解」）。
 - **重複類別回饋（之後）：** 同一個 `bugClass` 在不同 review 中出現兩次以上，report 提示把它變成 lint、型別或規則，
   並用 `eval add --from-fix` 證明新檢查能抓到過去那次錯誤（pstack `correct`：出現兩次才算一類，新檢查要在真實的舊錯誤上失敗）。
 
@@ -461,7 +513,7 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 |---|---|
 | `reviewstuff init` ＋ agent 使用說明（寫入 AGENTS.md 前先問） | 第一次使用；讓 agent 知道何時用 `quick`、何時用 `standard`、超過輪數上限時停下來 |
 | CLI ＋ `--json` | CI、腳本 |
-| `reviewstuff brief`、`ack`（終端 Markdown、`--html`、`--json`） | 開發者自己：看懂這次改動、追上產品進度（§4.6「幫開發者維持對產品的理解」） |
+| `reviewstuff brief`、`ack`（終端 Markdown、`--html`、`--json`） | 開發者自己：看懂這次改動、追上產品進度（§4.7「幫開發者維持對產品的理解」） |
 | agent 格式輸出（finding 帶路徑、行範圍、snippet、body） | 任何 harness 的 agent |
 | Claude Code / Codex skill 範本 | 讓 agent 在迴圈中正確呼叫並處理收斂訊號；由 reviewstuff 隨版本發佈，只呼叫 reviewstuff 本身 |
 | GitHub Actions / GitLab CI 範例 | 第 2 層的 PR review |
@@ -478,20 +530,20 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | 沒被證明的 finding 丟掉，並列出丟掉的數量與理由 | `interrogate` Dropped | `dropped` 欄位（§5.4「Finding schema v2」） |
 | 證據階梯：說法 → `file:line` → 走過路徑 → 實際執行 → 在 app 重現 | `blast-radius`、`prove-it-works` | `evidence.level`；Important 至少 `cited`（§5.1「管線」、§5.4「Finding schema v2」） |
 | 判斷的 agent 不是寫的 agent；評審用不同模型家族 | `arena`、Shipping playbook | Verify 可指定不同模型家族（§5.1「管線」） |
-| 狀態機類邏輯畫成圖，在意圖層級 review | `statechart`、poteto | `deep` 內建的行為差異圖與圖檢查（§4.5「內建的狀態機行為檢查」） |
+| 狀態機類邏輯畫成圖，在意圖層級 review | `statechart`、poteto | `deep` 內建的行為差異圖與圖檢查（§4.6「內建的狀態機行為檢查」） |
 | 同類錯誤出現兩次就變成自動檢查，並證明它抓得到舊錯誤 | `correct` | 重複類別回饋（§5.8「Eval」） |
-| 報告最後告訴人「先看這幾個地方」 | `show-me-your-work` | brief 的注意力清單（§4.6「幫開發者維持對產品的理解」） |
-| 改到的東西會影響誰、有沒有測試碰到 | `blast-radius` | brief 的影響範圍（§4.6「幫開發者維持對產品的理解」） |
-| 用對方聽得懂的高層次語言解釋改動 | `teach`、`how`、`in-your-own-words` | change brief 與 `brief --since`（§4.6「幫開發者維持對產品的理解」） |
+| 報告最後告訴人「先看這幾個地方」 | `show-me-your-work` | brief 的注意力清單（§4.7「幫開發者維持對產品的理解」） |
+| 改到的東西會影響誰、有沒有測試碰到 | `blast-radius` | brief 的影響範圍（§4.7「幫開發者維持對產品的理解」） |
+| 用對方聽得懂的高層次語言解釋改動 | `teach`、`how`、`in-your-own-words` | change brief 與 `brief --since`（§4.7「幫開發者維持對產品的理解」） |
 | 無法驗證時說 inconclusive，不給沒有證據的自信結論 | pstack guide 06「Verify and ship」 | `verdict: "incomplete"`（§5.6「Gate 政策」） |
-| 不 review 沒有程式碼的抽象計畫 | pstack guide 04「Design」、10「Recipes and pitfalls」 | 非目標（§4.4「非目標」） |
+| 不 review 沒有程式碼的抽象計畫 | pstack guide 04「Design」、10「Recipes and pitfalls」 | 非目標（§4.5「非目標」） |
 | agent 好用的 CLI 特質 | pstack guide 06「Verify and ship」 | §5.9「整合介面」 |
 
 **不借鏡的部分：**
 
 - 每個 finding 都要實際執行才保留：太慢，也需要可執行環境。reviewstuff 只在 `deep` 的未來選項考慮（§8「待決定的問題」第 2 點）。
 - 任何形式的外部連結：不呼叫、不偵測、不在 report 中建議 pstack 或其他 skill，也不讀它們產生的檔案。
-  pstack 只是設計參考，借來的做法都由 reviewstuff 自己實作（§4.4「非目標」）。
+  pstack 只是設計參考，借來的做法都由 reviewstuff 自己實作（§4.5「非目標」）。
 - 使用者維護的 TLA+ spec 與驗證宣告：只有少數團隊會寫，還要隨檔案搬移持續維護，不符合「內建、免設定」。
 
 ---
@@ -538,7 +590,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | **M5 理解** | change brief（確定性：結構變化、可略讀、影響範圍；LLM：意圖落差、注意力理由、待確認問題）、`brief --since`、`ack`、commit 摘要快取、Markdown／HTML 輸出 | 可略讀誤判為零；dogfood 時只讀 brief 就能說出這段期間 AI 改了什麼 |
 | **M6 收斂** | 跨輪狀態、fingerprint、只看新 diff、輪數上限、dismiss | agent 迴圈 eval 中收斂輪數有上限 |
 | **M7 整合** | `init`、agent 使用說明、exit-code 政策、agent skill 範本、CI 範例、文件 | 一個 agent 與一條 CI pipeline 能直接使用 |
-| **M8 Deep** | 有上限的 agent context、讀檔紀錄、依路徑自動升級、`recommendedTier`、狀態機行為檢查（實驗，§4.5「內建的狀態機行為檢查」） | 高風險路徑的 recall 在 eval 上優於 `standard`；行為檢查只有在狀態機類 case 上提高 recall 才保留 |
+| **M8 Deep** | 有上限的 agent context、讀檔紀錄、依路徑自動升級、`recommendedTier`、狀態機行為檢查（實驗，§4.6「內建的狀態機行為檢查」） | 高風險路徑的 recall 在 eval 上優於 `standard`；行為檢查只有在狀態機類 case 上提高 recall 才保留 |
 
 順序理由：沒有 Eval 地基（M0）就無法判斷之後的任何改動是否有效；理解（M5）依賴 Review 核心 v2（M1）的意圖、context 與 snippet 比對，以及
 Scope 與排除（M4）的範圍選擇；收斂（M6）依賴 Review 核心 v2（M1）的 fingerprint 與 snippet。理解（M5）的確定性部分不依賴模型品質，可以和 Review 核心 v2（M1）同時開始。
@@ -561,6 +613,9 @@ Scope 與排除（M4）的範圍選擇；收斂（M6）依賴 Review 核心 v2�
 
 - 驗證與分級（M2）完成後，在相同模型下品質仍明顯不如 harness 內建 review，而且差距來自 context 不足、只能靠 agent 讀 repo 才能補上。這時「確定性 context」路線不成立，應改以 `deep` 為預設，或轉為包裝 harness 內建 review 的收斂與 eval 層。
 - 託管服務或 harness 內建 review 開始提供本機執行、模型選擇與跨輪狀態。這時差異化只剩 eval 與受管制環境，要重新評估範圍。
+- 用 skill 版本（借鏡 tstack `sol-loop` 的預算與記錄，加上 `REVIEW.md`）跑自己的 agent 迴圈與工廠流程時，
+  狀態沒有遺失、輸出穩定到能當關卡，也不需要在沒有 agent 的 CI 或只能用本地模型的環境跑。這時 review 節點用
+  skill 就夠，reviewstuff 只保留 §4.7「幫開發者維持對產品的理解」或停止開發。
 
 ---
 
