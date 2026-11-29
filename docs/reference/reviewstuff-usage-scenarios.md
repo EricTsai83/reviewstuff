@@ -433,7 +433,8 @@ engine 用 Codex CLI 搭配 ChatGPT 訂閱，不必每輪付 API 費用；同一
 **刻意的取捨。** 寫程式的 agent 可以 `dismiss`，否則刻意的設計會永遠擋住流程。代價是 agent 可能用 dismiss 混過關卡，所以每個 dismiss
 都要寫理由，數量留在 `counts.dismissed`，內容留在跨輪狀態裡，讓人事後看得到。
 
-**不做。** 不提供調整輪數上限或停止條件的參數，迴圈控制在 reviewstuff 的程式裡；不編排流程、不開 PR、不 merge、不在 PR 上留言，
+**不做。** 不提供調整輪數上限或停止條件的 CLI 參數，迴圈控制在 reviewstuff 的程式裡；上限只能由人寫在 `.reviewstuff.yaml`，
+而且讀的是這次變更之前的版本，agent 改設定檔也不會在同一輪生效；不編排流程、不開 PR、不 merge、不在 PR 上留言，
 這些交給 skill 與編排器。
 
 ---
@@ -491,7 +492,7 @@ engine 用 Codex CLI 搭配 ChatGPT 訂閱，不必每輪付 API 費用；同一
 | 整個 repo 的產品地圖 | 延後 | 等「追上進度」證明有用再做 |
 | 內嵌 model checker | 延後 | 等流程差異圖的 eval 結果 |
 | 成本報表 | 不做 | 沒有情境 |
-| 調整輪數上限或停止條件的參數 | 不做 | 迴圈控制屬於 reviewstuff，不屬於呼叫端（§3.11「沒人盯的 AI 工廠」） |
+| 調整輪數上限或停止條件的 CLI 參數 | 不做 | 迴圈控制屬於 reviewstuff，不屬於呼叫端；上限只能寫在設定檔並從舊側讀（§3.11「沒人盯的 AI 工廠」） |
 
 ---
 

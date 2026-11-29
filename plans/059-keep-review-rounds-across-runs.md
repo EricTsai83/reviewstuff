@@ -30,13 +30,16 @@ fingerprint 與狀態。**不另存 diff 或原始碼**（上一輪 report 裡�
 - 否則輪數加 1，用 fingerprint 對照上一輪：上一輪有、這一輪也有 → `open`；這一輪才有 → `new`；上一輪有、
   這一輪沒有 → 以 `fixed` 列出，不計入 verdict。
 - 上一輪 `verdict` 為 `no-issues` 後又有新變更 → 視為新的迴圈，從第 1 輪開始。
-- 輪數上限 3：第 3 輪起仍有未解決的 Important finding 時，`roundLimitReached` 為 `true`。
+- 輪數上限預設 3：達到上限時仍有未解決的 Important finding，`roundLimitReached` 為 `true`。
+- 上限可以由人在 `.reviewstuff.yaml` 設定 `review.maxRounds`（正整數，建議範圍 1–10，超出是設定錯誤），**一律讀這次 review
+  舊側的版本**（`uncommitted` 讀 `HEAD`，`branch` 讀 `mergeBase`），和 024 讀排除規則的方式相同。這次變更改到
+  `review.maxRounds` 時，新值下一次 review 才生效，human 與 JSON 輸出提示這件事。不提供 CLI 參數。
 - `verdict: "incomplete"` 的輪次不計入輪數，避免逾時重試把輪數用完。
 
 **版本政策：** 狀態檔是可以重建的快取。版本不符或內容無法解析時捨棄並從第 1 輪開始，human 輸出提示，
 不寫 migration（寫進 `plans/README.md` 的版本政策）。
 
-**In:** 新的 semantic service（跨輪狀態），檔案操作經過 `platform/`；狀態 schema 與 decoder；上述規則的純函式；
+**In:** `review.maxRounds` config 欄位與從舊側讀設定檔（024 之後可共用同一個讀取函式）、新的 semantic service（跨輪狀態），檔案操作經過 `platform/`；狀態 schema 與 decoder；上述規則的純函式；
 run-review 接上狀態；057 的 `round`、`roundLimitReached`、`status` 改由狀態計算；寫入用暫存檔加 rename，避免
 同時執行時寫壞。
 **Out:** `dismiss`（060）、第二輪起只送新 diff 給模型（M3）、手動重設輪數的指令、清理舊 branch 的狀態。
@@ -44,5 +47,5 @@ run-review 接上狀態；057 的 `round`、`roundLimitReached`、`status` 改�
 **Steps:** 先寫規則的 decision table 與純函式測試；再寫狀態 service 與 fake 實作；接上 run-review；最後 e2e：
 三輪迴圈、沒有變更時不呼叫 engine（以 fake engine 計數）、兩個 worktree 共用狀態、detached HEAD、狀態檔損壞。
 
-**Accept:** 上述 e2e 都通過；沒有新變更時 engine 呼叫次數為 0；第 3 輪仍有 Important 時 `roundLimitReached` 為 `true`；
+**Accept:** 上述 e2e 都通過；沒有新變更時 engine 呼叫次數為 0；達到上限仍有 Important 時 `roundLimitReached` 為 `true`；diff 裡放寬 `review.maxRounds` 對同一次 review 不生效且有 e2e；
 狀態檔不含 diff；狀態檔損壞時 review 照常完成並從第 1 輪開始；`bun run typecheck` 與 `bun test` 通過。

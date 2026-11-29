@@ -225,7 +225,8 @@ review 節點五條全中，所以由 reviewstuff 負責；其他節點（寫 co
 - PR 介面、inline comment 的 GitHub App、託管服務
 - 編排器或 workflow engine：串節點、排程、重試、盯 PR 交給 T3 Code、GitHub Actions、harness 無頭模式與 skill
 - 跟 skill 搶「個人臨時請 AI 再看一眼」
-- 讓呼叫端用參數調整迴圈（輪數上限、停止條件）；迴圈控制由 reviewstuff 的程式決定
+- 讓呼叫端用 CLI 參數調整迴圈（輪數上限、停止條件）；迴圈控制由 reviewstuff 的程式決定。輪數上限只能由人寫在
+  `.reviewstuff.yaml`，而且一律讀這次變更之前的版本（§5.5「收斂」）
 - merge 決策、人類核准流程、merge queue
 - 自動修 code（交給呼叫它的 agent）
 - 呼叫、偵測或建議任何外部 skill 或工具（pstack、TLA+ 工具、其他 reviewer）。使用者不一定知道它們，它們也可能
@@ -470,7 +471,8 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
   session/query/repair-prompt 規劃，只保留收斂需要的最小狀態。
 - **第二輪起預設只 review 自上一輪以來的新 diff**；未變動的 open finding 直接沿用，不重新產生。
 - **不重複回報**已駁回的 finding。駁回方式是 `reviewstuff dismiss <id> --reason "..."`，或由 agent 寫入同一份狀態。
-- **輪數上限**（預設 3，不開放呼叫端調整）：第 3 輪仍有未解決的 finding 時，report 的 `roundLimitReached` 為 `true`，
+- **輪數上限**（預設 3，不開放 CLI 參數調整）：可以在 `.reviewstuff.yaml` 的 `review.maxRounds` 設定，但和規則檔一樣
+  一律從這次 review 的**舊側**讀（§5.3「規則系統」），寫程式的 agent 無法在同一個 diff 裡放寬自己的上限。達到上限仍有未解決的 finding 時，report 的 `roundLimitReached` 為 `true`，
   呼叫端應停下來交給人重新評估做法，而不是繼續修或繼續挑新問題。
 - **跨輪狀態以 branch 為鍵**，存在所有 worktree 共用的位置，讓 AI 工廠換 agent 或換 worktree 也接得上
   （情境文件 §6「待決定的問題」第 4 點，實作前先 dogfood 確認）。
