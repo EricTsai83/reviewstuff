@@ -333,7 +333,7 @@ Scope ─▶ Select ─▶ Plan ─▶ Context ─▶ Find ─▶ Verify ─▶ 
 | 階段 | 做什麼 | 確定性 / LLM | 依據 |
 |---|---|---|---|
 | **Scope** | 未 commit、`--base` merge-base、`--from` 精確範圍、單一 commit | 確定性 | 全部工具 |
-| **Select** | 排除 binary、lockfile、generated、vendor、過大檔案、`.reviewstuffignore`；每個排除都寫入 coverage 並附理由 | 確定性 | OCR、PR-Agent、Macroscope ignore |
+| **Select** | 排除 binary、lockfile、generated、vendor、過大檔案、`.reviewstuff.yaml` 的 `review.exclude`；每個排除都寫入 coverage 並附理由 | 確定性 | OCR、PR-Agent、Macroscope ignore |
 | **Plan** | 以**整個檔案**為單位分組；依風險排序（路徑規則＋變更類型）；決定每組深度 | 確定性為主，可選 LLM 分組 | OCR、Addy 風險分級 |
 | **Context** | 函式範圍（`-W`）、小檔整份、變更 symbol 的定義與呼叫端、對應測試、**意圖**（commit message、`--intent`）、適用的規則 | 確定性（quick/standard）；有上限的 agent（deep） | Addy、PR-Agent、OCR、pstack |
 | **Find** | 每組一個 request，**平行執行**；同一個 request 也產出 brief 的意圖落差、注意力理由與待確認問題（§4.7「幫開發者維持對產品的理解」） | LLM | OCR、Claude |
@@ -602,7 +602,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | **M3 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick/standard` 檔位 | guard FP 下降，recall 不退步 |
 | **M4 收斂** | 跨輪狀態（以 branch 為鍵、所有 worktree 共用）、fingerprint、只看新 diff、輪數上限與 `roundLimitReached`、`dismiss`、沒有新變更時沿用結果 | agent 迴圈 eval 中收斂輪數有上限；換 agent 或換 worktree 後輪數接得上 |
 | **M5 模型中立** | 本地 OpenAI-compatible、Anthropic；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review |
-| **M6 Scope 與排除** | `--base`、`--from`、集中化 skip policy、`.reviewstuffignore` | 可 review 分支與指定範圍 |
+| **M6 Scope 與排除** | `--base`、`--from`、集中化 skip policy、`review.exclude` | 可 review 分支與指定範圍 |
 | **M7 理解** | change brief（確定性：結構變化、可略讀、影響範圍；LLM：意圖落差、注意力理由、待確認問題）、`brief --since`、`ack`、commit 摘要快取、Markdown／HTML 輸出 | 可略讀誤判為零；dogfood 時只讀 brief 就能說出這段期間 AI 改了什麼 |
 | **M8 上手與文件** | `init`、CI 範例、human report 呈現、privacy／security 與安裝文件 | 新使用者與一條 CI pipeline 照文件就能用 |
 | **M9 Deep** | 有上限的 agent context、讀檔紀錄、依路徑自動升級、`recommendedTier`、狀態機行為檢查（實驗，§4.6「內建的狀態機行為檢查」） | 高風險路徑的 recall 在 eval 上優於 `standard`；行為檢查只有在狀態機類 case 上提高 recall 才保留 |

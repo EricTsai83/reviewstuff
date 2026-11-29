@@ -5,7 +5,7 @@
 **Depends on:** 053。 **Learning:** observable conservative input policy。
 
 > 排序說明：本 plan 先於 024 執行。central selection policy 與 coverage reason 基礎設施先就位，
-> 024 的 `.reviewstuffignore` exclusion 直接掛在同一 policy 上，避免 024 先自建一套 exclusion
+> 024 的 `review.exclude` exclusion 直接掛在同一 policy 上，避免 024 先自建一套 exclusion
 > 路徑再被本 plan 重構。oversized-file 與 unattributable diff 的整體失敗路徑已由 053 hotfix 處理，
 > 本 plan 只把它們納入同一個 policy 與 coverage 語意。
 

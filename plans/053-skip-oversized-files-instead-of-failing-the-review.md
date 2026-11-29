@@ -33,7 +33,7 @@ target 的 diff output 也成為該檔的 skip，而不是整體 `GitInvalidOutp
 - `unsupported-diff` coverage variant、human/JSON renderer 與 fixtures。
 
 **Out:** binary/media/generated hard exclude 與 override policy（025）、`coverage.complete` 語意的
-重新定義（025）、`.reviewstuffignore`（024）、per-file limit 的 config override。
+重新定義（025）、`review.exclude`（024）、per-file limit 的 config override。
 
 **Steps:** 先在 pure 層加 `GitFile` 兩種 kind 與 coverage variant；再在 `collectDiffPatches` 前插入
 一次性的 size precheck；再把單檔輸出上限錯誤降級為 skip；最後補 e2e：一個 4 MiB 以上的

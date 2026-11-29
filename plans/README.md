@@ -75,7 +75,7 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 | [ ] TODO | 019 | [Review An Exact Committed Range](./019-review-an-exact-committed-range.md) | M6 Scope 與排除 |
 | [ ] TODO | 020 | [Review A Branch Using Merge-base Semantics](./020-review-a-branch-using-merge-base-semantics.md) | M6 Scope 與排除 |
 | [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 Scope 與排除 |
-| [ ] TODO | 024 | [Apply `.reviewstuffignore` As Exclusion-only Policy](./024-apply-reviewstuffignore-as-exclusion-only-policy.md) | M6 Scope 與排除 |
+| [ ] TODO | 024 | [Exclude Review Paths In Config](./024-exclude-review-paths-in-config.md) | M6 Scope 與排除 |
 | [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 finding schema v2 改寫） |
 | [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | M8 上手與文件 |
 | [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | M8 上手與文件 |
@@ -103,7 +103,7 @@ Homebrew、npm）等上手與文件（M8）完成後再規劃。
 | M3 驗證與分級 | 待寫 | guard FP 下降，recall 不退步 |
 | M4 收斂 | 待寫 | 收斂輪數有上限；換 agent 或 worktree 後輪數接得上 |
 | M5 模型中立 | 054、055 | `local-only` 預設下可做完整 review；有非 OpenAI 的第二意見 |
-| M6 Scope 與排除 | 019、020、025、024 | 一次定義完整的 scope contract、commit/branch scopes、skip policy、`.reviewstuffignore` |
+| M6 Scope 與排除 | 019、020、025、024 | 一次定義完整的 scope contract、commit/branch scopes、skip policy、設定檔裡的 `review.exclude` |
 | M7 理解 | 待寫 | 可略讀誤判為零；只讀 brief 就能說出 AI 改了什麼 |
 | M8 上手與文件 | 038、039、045、046；待寫：`init`、CI 範例 | 新使用者與一條 CI pipeline 照文件就能用 |
 | M9 Deep | 待寫 | 高風險路徑的 recall 在 eval 上優於 `standard` |
