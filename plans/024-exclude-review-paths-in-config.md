@@ -11,7 +11,7 @@
 > 嚴格 schema 驗證（不認得的欄位直接報錯）的錯誤訊息。
 
 **Working state:** `.reviewstuff.yaml` 的 `review.exclude` 用 gitignore 風格的 glob 再排除 selected paths，
-被排除的檔案在 coverage 顯示 stable reason，屬於政策性排除，不讓 `coverage.complete` 變成 false（032、025）。
+被排除的檔案在 coverage 顯示 stable reason，屬於政策性排除，不讓 review 變成不完整（`src/review/review-exit.ts` 的 `isResourceSkip`、025）。
 
 ```yaml
 review:

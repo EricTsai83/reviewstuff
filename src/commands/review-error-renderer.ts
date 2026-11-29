@@ -101,6 +101,8 @@ export const renderReviewError = (error: RunReviewError): string =>
     },
     ReviewSelectionUnsupportedError: (selectionError) =>
       `Unsupported review selection: engine=${escapeTerminalText(selectionError.engine ?? "<not set>")}, provider=${escapeTerminalText(selectionError.provider ?? "<not set>")}, model=${escapeTerminalText(selectionError.model ?? "<not set>")}. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}.`,
+    ReviewEngineNotConfiguredError: (selectionError) =>
+      `No review engine is configured. Set \`review.engine\` and \`review.model\` in .reviewstuff.yaml, or pass \`--engine\` and \`--model\`. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}. The fake engine is for tests only and must be selected explicitly with \`--engine fake\`.`,
     ReviewCloudPrivacyError: () =>
       "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml after confirming repository data may be sent to the configured provider.",
     ReviewTimeoutError: (timeoutError) =>

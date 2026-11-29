@@ -102,6 +102,22 @@ export const runCli = (
     return result.stdout;
   });
 
+/** Runs the binary and requires a specific exit code, such as `2` for an incomplete review. */
+export const runCliExpectingExit = (
+  args: ReadonlyArray<string>,
+  exitCode: number,
+  options: ProcessOptions = {},
+): Promise<string> =>
+  runCliProcess(args, options).then((result) => {
+    if (result.exitCode !== exitCode) {
+      throw new Error(
+        `Expected exit code ${exitCode}.\n${formatFailure(args, result)}`,
+      );
+    }
+
+    return result.stdout;
+  });
+
 export const runCliExpectingFailure = (
   args: ReadonlyArray<string>,
   options: ProcessOptions = {},

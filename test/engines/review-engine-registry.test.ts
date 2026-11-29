@@ -5,6 +5,7 @@ import * as Redacted from "effect/Redacted";
 import {
   make,
   reviewEngineImplementations,
+  ReviewEngineNotConfiguredError,
   ReviewSelectionUnsupportedError,
   ReviewEngineRegistry,
   layer,
@@ -40,8 +41,16 @@ test("registry metadata describes only the available implementations", () => {
   ).toBe(true);
 });
 
-test("registry resolves the deterministic fake defaults", async () => {
-  const resolved = await make().resolve({}).pipe(Effect.runPromise);
+test("registry refuses to fall back to the fake engine", async () => {
+  const error = await make().resolve({}).pipe(Effect.flip, Effect.runPromise);
+
+  expect(error).toBeInstanceOf(ReviewEngineNotConfiguredError);
+});
+
+test("registry resolves the deterministic fake defaults when selected", async () => {
+  const resolved = await make().resolve({ engine: "fake" }).pipe(
+    Effect.runPromise,
+  );
 
   expect(resolved.engineId).toBe("fake");
   expect(resolved.provider).toBe("fake");

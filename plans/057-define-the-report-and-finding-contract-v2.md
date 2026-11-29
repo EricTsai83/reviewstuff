@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 032。現有 contract 以 `src/domain/report.ts`、`src/domain/finding.ts`、`src/engines/review-engine.ts`
+**Depends on:** 無未完成的前置 plan。exit code 以 `src/review/review-exit.ts` 與 README 的「Exit codes」為準；現有 contract 以 `src/domain/report.ts`、`src/domain/finding.ts`、`src/engines/review-engine.ts`
 與 `src/engines/openai-responses-review-engine.ts` 為準。 **Milestone:** M1 本機迴圈。
 **Learning:** 一次定義完整的外層契約，讓後續 plan 只填入行為。
 
@@ -58,7 +58,9 @@ reviewstuff review --engine fake --json
   milestone 以 optional key 加入。**新增 optional key 不 bump `schemaVersion`；改變或移除既有欄位才 bump。**
   這條規則寫進 `plans/README.md` 的版本政策。
 - `verdict` 的決定：coverage 不完整或 engine 未完成 → `incomplete`；否則有任何非 dismissed 的 finding →
-  `issues-found`；否則 `no-issues`。032 的 exit code 改為由 `verdict` 加 `--fail-on` 門檻計算。
+  `issues-found`；否則 `no-issues`。`src/review/review-exit.ts` 的 exit decision 改為由 `verdict` 加 `--fail-on` 門檻計算：
+  `incomplete` → `2`。severity 換成 `important`/`nit`/`pre-existing` 後，`--fail-on` 與 `review.failOn` 的值同步改為
+  `important` | `nit`（`pre-existing` 永遠不觸發 gate，藍圖 §5.6「Gate 政策」），README 的「Exit codes」一起更新。
 - 在 059 之前，`round` 固定為 `1`、`roundLimitReached` 固定為 `false`、所有 finding 的 `status` 為 `new`、
   `counts.dismissed` 為 `0`。
 
@@ -78,7 +80,7 @@ reviewstuff review --engine fake --json
 
 **In:** `ReviewReportV8`、`ReviewFindingV2` schema、decoder 與 golden fixture；engine 輸出 schema 與 OpenAI engine 的
 structured output 及 prompt 同步；fake engine 產生 v2 finding；snippet 比對與 fingerprint 純函式；verdict 計算；
-human renderer 改用新欄位；032 的 exit code 改由 verdict 計算；上述刪除項目。
+human renderer 改用新欄位；exit decision 改由 verdict 計算、`--fail-on` 改用新的 severity；上述刪除項目。
 **Out:** 跨輪狀態與 `status` 的實際計算（059）、`dismiss`（060）、`quick`/`deep` 的行為（M4、M9）、
 intent、Verify、規則檔（M3、M4）。
 

@@ -627,7 +627,7 @@ describe("GitService temporary repository integration", () => {
       Effect.flatMap((runner) =>
         runner.run({
           program: process.execPath,
-          args: [cliSourcePath, "review", "--staged"],
+          args: [cliSourcePath, "review", "--engine", "fake", "--staged"],
           workingDirectory: repository,
           timeout: 10_000,
           maxOutputBytes: 4 * 1024 * 1024,
@@ -637,7 +637,7 @@ describe("GitService temporary repository integration", () => {
       Effect.runPromise,
     );
 
-    expect(cliResult.exitCode).toBe(1);
+    expect(cliResult.exitCode).toBe(2);
     expect(cliResult.stdout).toBe("");
     expect(cliResult.stderr).toContain(
       "Review cannot start because unresolved merge conflicts exist:",
@@ -684,7 +684,7 @@ describe("GitService temporary repository integration", () => {
       Effect.flatMap((runner) =>
         runner.run({
           program: process.execPath,
-          args: [cliSourcePath, "review", "--json"],
+          args: [cliSourcePath, "review", "--engine", "fake", "--json"],
           workingDirectory: repository,
           timeout: 10_000,
           maxOutputBytes: 4 * 1024 * 1024,
@@ -716,7 +716,8 @@ describe("GitService temporary repository integration", () => {
       };
     };
 
-    expect(cliResult.exitCode).toBe(0);
+    // A file skipped for a resource limit leaves the conclusion untrustworthy.
+    expect(cliResult.exitCode).toBe(2);
     expect(report.summary).toEqual({
       changedFiles: 4,
       reviewedFiles: 2,
@@ -802,7 +803,7 @@ describe("GitService temporary repository integration", () => {
       Effect.flatMap((runner) =>
         runner.run({
           program: process.execPath,
-          args: [cliSourcePath, "review", "--json"],
+          args: [cliSourcePath, "review", "--engine", "fake", "--json"],
           workingDirectory: repository,
           timeout: 60_000,
           maxOutputBytes: 4 * 1024 * 1024,
@@ -826,7 +827,8 @@ describe("GitService temporary repository integration", () => {
       report.coverage.files.map((file) => [file.path, file]),
     );
 
-    expect(cliResult.exitCode).toBe(0);
+    // A file skipped for a resource limit leaves the conclusion untrustworthy.
+    expect(cliResult.exitCode).toBe(2);
     expect(report.coverage.complete).toBe(false);
     expect(byPath.get("rewritten.txt")).toMatchObject({
       status: "skipped",

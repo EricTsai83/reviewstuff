@@ -7,7 +7,11 @@ import {
   type ReviewConfigOverrides,
   type ResolvedReviewConfig,
 } from "../config/config-service";
-import type { ReviewFindingV1 } from "../domain/finding";
+import type { FindingSeverity, ReviewFindingV1 } from "../domain/finding";
+import {
+  decideReviewExit,
+  type ReviewExitDecision,
+} from "../review/review-exit";
 import {
   type ReviewAllowedPrivacyDecision,
   type ReviewPrivacyDecision,
@@ -55,6 +59,10 @@ import {
 } from "../review/review-request";
 
 export type { ReviewConfigOverrides } from "../config/config-service";
+export {
+  type ReviewExitDecision,
+  reviewExitCodes,
+} from "../review/review-exit";
 
 export class ReviewTimeoutError extends Data.TaggedError(
   "ReviewTimeoutError",
@@ -383,10 +391,30 @@ export const previewReviewRequest = (
     )
   );
 
+/**
+ * The report, the gate threshold resolved from CLI and config, and the exit
+ * decision. The decision is a pure function of the other two, so `--json`
+ * expresses it through the exit code alone and the report stays identical with
+ * or without `--fail-on`.
+ */
+export interface GatedReviewResult {
+  readonly report: ReviewReportV7;
+  readonly failOn?: FindingSeverity;
+  readonly decision: ReviewExitDecision;
+}
+
 export const runReview = (
   input: RunReviewInput,
 ): Effect.Effect<
   ReviewReportV7,
+  RunReviewError,
+  GitService | ConfigService | ReviewEngineRegistry
+> => runGatedReview(input).pipe(Effect.map(({ report }) => report));
+
+export const runGatedReview = (
+  input: RunReviewInput,
+): Effect.Effect<
+  GatedReviewResult,
   RunReviewError,
   GitService | ConfigService | ReviewEngineRegistry
 > =>
@@ -414,7 +442,7 @@ export const runReview = (
         })
         : [];
 
-      return buildReviewReport(
+      const report = buildReviewReport(
         input.scope,
         diff,
         selection,
@@ -423,5 +451,12 @@ export const runReview = (
         resolved.config.workload,
         redaction,
       );
+
+      const failOn = resolved.config.failOn;
+      const decision = decideReviewExit(report, failOn);
+
+      return failOn === undefined
+        ? { report, decision }
+        : { report, failOn, decision };
     }),
   );

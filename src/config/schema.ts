@@ -3,6 +3,7 @@ import {
   NonEmptyStringSchema,
   PositiveIntegerSchema,
 } from "../shared/schema-primitives";
+import { FindingSeveritySchema } from "../domain/finding";
 import { ReviewPrivacyModeSchema } from "../domain/privacy";
 import {
   ReviewRequestBudgetConfigSchema,
@@ -20,6 +21,7 @@ export const ReviewConfigSchema = Schema.Struct({
   timeoutMs: Schema.optionalKey(PositiveIntegerSchema),
   concurrency: Schema.optionalKey(PositiveIntegerSchema),
   requestBudget: Schema.optionalKey(ReviewRequestBudgetConfigSchema),
+  failOn: Schema.optionalKey(FindingSeveritySchema),
 });
 
 export const ReviewstuffConfigSchema = Schema.Struct({

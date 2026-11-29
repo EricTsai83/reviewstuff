@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
+import type { FindingSeverity } from "../domain/finding";
 import type { RepositoryContext } from "../domain/repository";
 import type { ReviewPrivacyMode } from "../domain/privacy";
 import {
@@ -34,6 +35,8 @@ export interface ResolvedReviewConfig {
   readonly timeoutMs: number;
   readonly concurrency: number;
   readonly requestBudget: ReviewRequestBudgetConfig;
+  /** Lowest severity that makes `review` exit 1; unset means findings never gate. */
+  readonly failOn?: FindingSeverity;
 }
 
 export interface ReviewConfigOverrides {
@@ -45,6 +48,7 @@ export interface ReviewConfigOverrides {
   readonly timeoutMs?: number;
   readonly concurrency?: number;
   readonly requestBudget?: ReviewRequestBudgetConfig;
+  readonly failOn?: FindingSeverity;
 }
 
 export class ConfigFileReadError extends Data.TaggedError(
@@ -111,6 +115,7 @@ const configFieldChildren: Readonly<Record<string, ReadonlySet<string>>> = {
   review: new Set([
     "concurrency",
     "engine",
+    "failOn",
     "model",
     "privacy",
     "provider",
@@ -130,6 +135,7 @@ const configFieldConstraints: Readonly<Record<string, string>> = {
   review: "Expected a mapping of supported review settings.",
   "review.concurrency": "Expected a positive integer.",
   "review.engine": "Expected a non-empty string.",
+  "review.failOn": "Expected critical, high, medium, or low.",
   "review.model": "Expected a non-empty string.",
   "review.privacy": "Expected local-only or cloud-allowed.",
   "review.provider": "Expected a non-empty string.",

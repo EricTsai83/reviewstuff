@@ -2,7 +2,7 @@ import * as BunRuntime from "@effect/platform-bun/BunRuntime";
 import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Command } from "effect/cli";
+import { CliError, Command } from "effect/cli";
 import packageJson from "../package.json";
 import { reviewCommand } from "./commands/review";
 import * as ConfigService from "./config/config-service";
@@ -23,6 +23,13 @@ const rootCommand = Command.make("reviewstuff").pipe(
 );
 
 Command.run(rootCommand, { version: packageJson.version }).pipe(
+  // The parser has already printed the problem. A usage error must not share
+  // exit code 1 with gated findings, or CI would read a typo as "findings".
+  Effect.catchIf(CliError.isCliError, (error) =>
+    Effect.sync(() => {
+      process.exitCode =
+        error._tag === "ShowHelp" && error.errors.length === 0 ? 0 : 2;
+    })),
   Effect.scoped,
   Effect.provide(AppLive),
   BunRuntime.runMain,

@@ -98,8 +98,19 @@ export class ReviewSelectionUnsupportedError extends Data.TaggedError(
   readonly supportedSelections: ReadonlyArray<string>;
 }> {}
 
+/**
+ * No engine was selected. The fake engine reports nothing for real code, so
+ * falling back to it would let a misconfigured factory pass every review.
+ */
+export class ReviewEngineNotConfiguredError extends Data.TaggedError(
+  "ReviewEngineNotConfiguredError",
+)<{
+  readonly supportedSelections: ReadonlyArray<string>;
+}> {}
+
 export type ReviewEngineRegistryError =
   | ReviewSelectionUnsupportedError
+  | ReviewEngineNotConfiguredError
   | ReviewEngineAuthenticationError;
 
 export class ReviewEngineRegistry extends Context.Service<
@@ -109,7 +120,7 @@ export class ReviewEngineRegistry extends Context.Service<
       selection: ReviewEngineSelection,
     ) => Effect.Effect<
       ResolvedReviewEngine,
-      ReviewSelectionUnsupportedError
+      ReviewSelectionUnsupportedError | ReviewEngineNotConfiguredError
     >;
   }
 >()("reviewstuff/ReviewEngineRegistry") {}
@@ -137,7 +148,12 @@ export const make = (
   ReviewEngineRegistry.of({
     resolve: (selection) =>
       Effect.gen(function* () {
-        const engineId = selection.engine ?? "fake";
+        const engineId = selection.engine;
+        if (engineId === undefined) {
+          return yield* new ReviewEngineNotConfiguredError({
+            supportedSelections,
+          });
+        }
         const implementation = reviewEngineImplementations.find(
           (candidate) => candidate.engine === engineId,
         );

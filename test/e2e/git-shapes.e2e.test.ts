@@ -29,7 +29,7 @@ const review = async (
   args: ReadonlyArray<string> = [],
 ): Promise<CoverageReport> =>
   JSON.parse(
-    await runCli(["review", ...args, "--json"], { cwd }),
+    await runCli(["review", "--engine", "fake", ...args, "--json"], { cwd }),
   ) as CoverageReport;
 
 const reportedPaths = (report: CoverageReport): ReadonlyArray<string> =>
@@ -240,7 +240,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     );
 
     const request = JSON.parse(
-      await runCli(["review", "--dry-run-request", "--json"], { cwd }),
+      await runCli(["review", "--engine", "fake", "--dry-run-request", "--json"], { cwd }),
     ) as {
       readonly context: {
         readonly files: ReadonlyArray<{
@@ -312,7 +312,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     );
 
     const request = JSON.parse(
-      await runCli(["review", "--dry-run-request", "--json"], {
+      await runCli(["review", "--engine", "fake", "--dry-run-request", "--json"], {
         cwd,
         env: { ...process.env, GIT_DIFF_OPTS: "--unified=0" },
       }),
@@ -331,7 +331,7 @@ describe("reviewstuff against real Git working-tree shapes", () => {
     await runGit(unrelated, ["init", "--quiet"]);
     await Bun.write(`${cwd}/inherited.ts`, "export const inherited = true;\n");
 
-    const stdout = await runCli(["review", "--dir", cwd, "--json"], {
+    const stdout = await runCli(["review", "--engine", "fake", "--dir", cwd, "--json"], {
       cwd: unrelated,
       env: {
         ...process.env,

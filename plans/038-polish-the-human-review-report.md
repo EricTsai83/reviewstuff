@@ -9,7 +9,7 @@ budget 細節只在 coverage 不完整或 `--verbose` 時顯示；`--json` contr
 
 **In:** deterministic finding ordering、file grouping、conditional budget rendering、`--verbose` flag、
 no-findings/no-change/incomplete-coverage 訊息的一致措辭。 **Out:** 顏色與 TTY styling、interactive
-TUI、markdown/SARIF output formats、finding message 內容改寫、exit-code 行為（032 已定案）。
+TUI、markdown/SARIF output formats、finding message 內容改寫、exit-code 行為（已定案，見 README 的「Exit codes」）。
 
 **Steps:** sort/group 是 renderer 內的 pure functions 並先建 fixtures；`--verbose` 只影響 human path；
 更新 renderer snapshot tests；用既有 report fixtures 驗證 machine outputs 不變；compiled binary e2e。

@@ -13,17 +13,19 @@ Each selected Git working-tree repository may contain one optional
 ```yaml
 review:
   workload: standard
-  privacy: local-only
-  engine: fake
-  provider: fake
-  model: fake-reviewer-v1
+  privacy: cloud-allowed
+  engine: openai
+  model: gpt-5.5
   timeoutMs: 120000
   concurrency: 2
+  failOn: high
 ```
 
-The `fake` engine only reports `REVIEWSTUFF_FAKE_FINDING` markers and exists
-for tests. For a real review, use `engine: openai` with a `model`, set
-`OPENAI_API_KEY`, and allow cloud transport (see `privacy` below).
+An engine is required: without `review.engine` or `--engine`, `review` exits 2
+instead of guessing. The `openai` engine needs a `model`, `OPENAI_API_KEY`, and
+cloud transport (see `privacy` below). The `fake` engine only reports
+`REVIEWSTUFF_FAKE_FINDING` markers and exists for tests; it is never selected
+implicitly and must be chosen with `--engine fake` or `engine: fake`.
 
 `reviewstuff review`, nested-directory invocations, and `review --dir <path>`
 all load configuration from the selected repository root. Missing, blank, and
@@ -51,6 +53,25 @@ with deterministic redaction markers. Redaction diagnostics contain only
 reason/count metadata. This is a best-effort safeguard for obvious secrets, not
 a guarantee that arbitrary sensitive data cannot leave the machine; review
 diffs and configuration before enabling a cloud transport.
+
+## Exit codes
+
+AI pipelines and CI can branch on `reviewstuff review` without parsing output:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The conclusion is trustworthy and no finding reaches the gate. |
+| `1` | The conclusion is trustworthy and at least one finding is at or above `--fail-on` (or `review.failOn`). |
+| `2` | There is no trustworthy conclusion: a changed file was not fully reviewed because of a resource limit (request budget, a diff over the size limit, or a diff that cannot be attributed to its file), the configuration is invalid or has no engine, the command failed, or it was used incorrectly. |
+
+Without `--fail-on`, findings never change the exit code, but an incomplete
+review still exits 2: it is never reported as a pass. A skipped binary file is
+a policy exclusion and does not make the review incomplete. The gate lives only
+in the exit code, so the `--json` report is identical with or without
+`--fail-on`; the terminal output ends with a `Result:` line explaining a
+non-zero code. `--dry-run-request` exits 0 when the preview is produced.
+
+## Request preview
 
 Use `reviewstuff review --dry-run-request` to inspect the normalized request
 without invoking the selected engine. Add `--json`

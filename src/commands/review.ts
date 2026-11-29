@@ -14,7 +14,9 @@ import {
 import {
   previewReviewRequest,
   type ReviewConfigOverrides,
-  runReview,
+  type ReviewExitDecision,
+  reviewExitCodes,
+  runGatedReview,
 } from "../use-cases/run-review";
 import { renderReviewError } from "./review-error-renderer";
 
@@ -72,6 +74,17 @@ const optionalPositiveIntegerFlag = (name: string, description: string) =>
     Flag.optional,
     Flag.withDescription(description),
   );
+const failOnFlag = Flag.Literals("fail-on", [
+  "critical",
+  "high",
+  "medium",
+  "low",
+]).pipe(
+  Flag.optional,
+  Flag.withDescription(
+    "Exit 1 when a finding at or above this severity is reported.",
+  ),
+);
 const timeoutFlag = optionalPositiveIntegerFlag(
   "timeout-ms",
   "Override the review timeout in milliseconds.",
@@ -81,18 +94,43 @@ const concurrencyFlag = optionalPositiveIntegerFlag(
   "Override review concurrency.",
 );
 
+const setExitCode = (exitCode: number) =>
+  Effect.sync(() => {
+    process.exitCode = exitCode;
+  });
+
+/** A failed or misused command never yields a trustworthy conclusion. */
 const reportCommandFailure = (message: string) =>
   Console.error(message).pipe(
-    Effect.andThen(
-      Effect.sync(() => {
-        process.exitCode = 1;
-      }),
-    ),
+    Effect.andThen(setExitCode(reviewExitCodes.noTrustedConclusion)),
   );
+
+const renderTerminalExitDecision = (
+  decision: ReviewExitDecision,
+  failOn: string | undefined,
+): ReadonlyArray<string> => {
+  switch (decision.reason) {
+    case "incomplete-coverage":
+      return [
+        "",
+        `Result: no trustworthy conclusion. ${decision.unreviewedFiles} changed file(s) were not fully reviewed because of resource limits (exit code 2).`,
+      ];
+    case "gated-findings":
+      return [
+        "",
+        `Result: ${decision.gatedFindings} finding(s) at or above severity ${decision.failOn} (exit code 1).`,
+      ];
+    case "passed":
+      return failOn === undefined
+        ? []
+        : ["", `Result: passed. No finding at or above severity ${failOn}.`];
+  }
+};
 
 interface ReviewConfigFlags {
   readonly concurrency: Option.Option<number>;
   readonly engine: Option.Option<string>;
+  readonly failOn: Option.Option<"critical" | "high" | "medium" | "low">;
   readonly light: boolean;
   readonly model: Option.Option<string>;
   readonly privacy: Option.Option<"local-only" | "cloud-allowed">;
@@ -111,6 +149,7 @@ const collectCliConfigOverrides = (
     : {}),
   ...(Option.isSome(flags.privacy) && { privacy: flags.privacy.value }),
   ...(Option.isSome(flags.engine) && { engine: flags.engine.value }),
+  ...(Option.isSome(flags.failOn) && { failOn: flags.failOn.value }),
   ...(Option.isSome(flags.provider) && { provider: flags.provider.value }),
   ...(Option.isSome(flags.model) && { model: flags.model.value }),
   ...(Option.isSome(flags.timeoutMs) && { timeoutMs: flags.timeoutMs.value }),
@@ -124,6 +163,7 @@ export const reviewCommand = Command.make("review", {
   dir: directoryFlag,
   dryRunRequest: dryRunRequestFlag,
   engine: engineFlag,
+  failOn: failOnFlag,
   json: jsonFlag,
   light: lightFlag,
   model: modelFlag,
@@ -154,22 +194,29 @@ export const reviewCommand = Command.make("review", {
     } as const;
     const output = cliOptions.dryRunRequest
       ? previewReviewRequest(input).pipe(
-        Effect.map((request) =>
-          cliOptions.json
+        Effect.map((request) => ({
+          rendered: cliOptions.json
             ? renderJsonRequestPreview(request)
-            : renderTerminalRequestPreview(request)
-        ),
+            : renderTerminalRequestPreview(request),
+          exitCode: reviewExitCodes.passed,
+        })),
       )
-      : runReview(input).pipe(
-        Effect.map((report) =>
-          cliOptions.json
+      : runGatedReview(input).pipe(
+        Effect.map(({ report, failOn, decision }) => ({
+          rendered: cliOptions.json
             ? renderJsonReport(report)
-            : renderTerminalReport(report)
-        ),
+            : [
+              renderTerminalReport(report),
+              ...renderTerminalExitDecision(decision, failOn),
+            ].join("\n"),
+          exitCode: decision.exitCode,
+        })),
       );
 
     return output.pipe(
-      Effect.flatMap((rendered) => Console.log(rendered)),
+      Effect.flatMap(({ rendered, exitCode }) =>
+        Console.log(rendered).pipe(Effect.andThen(setExitCode(exitCode)))
+      ),
       Effect.matchEffect({
         onFailure: (error) =>
           reportCommandFailure(renderReviewError(error)),
