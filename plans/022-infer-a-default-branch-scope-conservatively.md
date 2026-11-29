@@ -17,7 +17,7 @@ merge-base 的 base，scope 記錄 `baseOrigin: "inferred-remote-head"`；`revie
 
 **Precedence：** explicit `--from`/`--base <ref>` > `--base auto` > config `review.base`。
 
-**In:** `review.base` config 欄位（同步更新 048 的 provenance source coverage 與 fixtures）、remote
+**In:** `review.base` config 欄位（若 048 已完成，同步更新它的 provenance source coverage 與 fixtures）、remote
 symbolic HEAD discovery（`symbolic-ref refs/remotes/origin/HEAD`，不連網）、typed unresolvable error、
 detached/unborn behavior、`baseOrigin` 進 report。
 **Out:** network fetch、guessing `main`/`master`、以 feature branch 的 upstream 當 semantic base、

@@ -52,7 +52,7 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 - TypeScript strict mode；不得使用 `any`，除非 plan 明確說明無法避免的 interop boundary。
 - 一般驗收至少執行 `bun run typecheck` 與 `bun test`。`bun run test` 目前包含 build；只有獲得
   build 授權時才執行。需要 compiled binary 的 plan 必須另列 binary smoke。
-- 不把 credentials、provider payload、未 redacted session 或使用者 source 上傳為 CI artifact。
+- 不把 credentials、provider payload、未 redacted 的本機狀態或使用者 source 上傳為 CI artifact。
 - Machine-owned schema（report、request、coverage、selection）的版本政策分兩個階段：
   - **Pre-persistence（跨輪狀態寫入 `.reviewstuff/` 之前）：** 沒有任何 report 被寫入 disk 或由 tagged release
     發布，因此 schema 變更時仍 bump 版本號，但只維護 current fixture 與 decoder，不新增 migration。
@@ -63,39 +63,50 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 
 ## Status and plan index
 
-| Status | Order | Plan | Outcome / milestone |
+Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-design.md) §6.4（新 roadmap）。
+
+| Status | Order | Plan | Milestone |
 | --- | ---: | --- | --- |
 | [ ] TODO | 053 | [Skip Oversized Files Instead Of Failing The Review](./053-skip-oversized-files-instead-of-failing-the-review.md) | Hardening hotfix |
-| [ ] TODO | 048 | [Explain Effective Configuration Sources](./048-explain-effective-configuration-sources.md) | Real review engines |
-| [ ] TODO | 054 | [Add A Local OpenAI-compatible Engine](./054-add-a-local-openai-compatible-engine.md) | Real review engines |
-| [ ] TODO | 056 | [Measure Review Quality With A Labeled Eval Set](./056-measure-review-quality-with-a-labeled-eval-set.md) | Real review engines |
-| [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | Real review engines |
-| [ ] TODO | 019 | [Review An Exact Committed Range](./019-review-an-exact-committed-range.md) | Real repository UX |
-| [ ] TODO | 020 | [Review A Branch Using Merge-base Semantics](./020-review-a-branch-using-merge-base-semantics.md) | Real repository UX |
-| [ ] TODO | 021 | [Compose Committed And Uncommitted Scopes](./021-compose-committed-and-uncommitted-scopes.md) | Real repository UX |
-| [ ] TODO | 022 | [Infer A Default Branch Scope Conservatively](./022-infer-a-default-branch-scope-conservatively.md) | Real repository UX |
-| [ ] TODO | 023 | [Filter Review Paths Explicitly](./023-filter-review-paths-explicitly.md) | Real repository UX |
-| [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | Real repository UX |
-| [ ] TODO | 024 | [Apply `.reviewstuffignore` As Exclusion-only Policy](./024-apply-reviewstuffignore-as-exclusion-only-policy.md) | Real repository UX |
-| [ ] TODO | 032 | [Define The Review Exit-code Contract](./032-define-the-review-exit-code-contract.md) | Durable automation beta |
-| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | Usable v1 |
-| [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | Usable v1 |
-| [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | Usable v1 |
-| [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | Usable v1 |
+| [ ] TODO | 054 | [Add A Local OpenAI-compatible Engine](./054-add-a-local-openai-compatible-engine.md) | M5 模型中立（提前：056 要用本地模型跑 eval） |
+| [ ] TODO | 056 | [Measure Review Quality With A Labeled Eval Set](./056-measure-review-quality-with-a-labeled-eval-set.md) | M0 Eval 地基（開始前依藍圖 §5.8「Eval」改寫：內部 harness、`--from-fix`） |
+| [ ] TODO | 032 | [Define The Review Exit-code Contract](./032-define-the-review-exit-code-contract.md) | M1 介面契約 |
+| [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | M5 模型中立 |
+| [ ] TODO | 019 | [Review An Exact Committed Range](./019-review-an-exact-committed-range.md) | M6 Scope 與排除 |
+| [ ] TODO | 020 | [Review A Branch Using Merge-base Semantics](./020-review-a-branch-using-merge-base-semantics.md) | M6 Scope 與排除 |
+| [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 Scope 與排除 |
+| [ ] TODO | 024 | [Apply `.reviewstuffignore` As Exclusion-only Policy](./024-apply-reviewstuffignore-as-exclusion-only-policy.md) | M6 Scope 與排除 |
+| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 finding schema v2 改寫） |
+| [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | M8 上手與文件 |
+| [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | M8 上手與文件 |
+| [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | M8 上手與文件 |
+| 延後 | 048 | [Explain Effective Configuration Sources](./048-explain-effective-configuration-sources.md) | 需要時再排入 |
+| 延後 | 021 | [Compose Committed And Uncommitted Scopes](./021-compose-committed-and-uncommitted-scopes.md) | 需要時再排入 |
+| 延後 | 022 | [Infer A Default Branch Scope Conservatively](./022-infer-a-default-branch-scope-conservatively.md) | 需要時再排入 |
+| 延後 | 023 | [Filter Review Paths Explicitly](./023-filter-review-paths-explicitly.md) | 需要時再排入 |
 
-依本表列序執行，不以 plan 編號大小判定先後。發布與打包（release artifact、簽章/notarize、
-Homebrew、npm、v1 readiness gate）暫時移出主線，等 Usable v1 完成後再重新規劃。狀態由 `TODO` → `IN PROGRESS`，完成驗收後
-刪除檔案與索引列，不保留 `DONE` 狀態。目前下一個 plan 為本表第一列。
+依本表列序執行，不以 plan 編號大小判定先後。目前下一個 plan 為本表第一列。狀態由 `TODO` → `IN PROGRESS`，完成驗收後
+刪除檔案與索引列，不保留 `DONE` 狀態。`延後` 的 plan 不在主線上，排入時改回 `TODO` 並放到對應位置。
+
+**還沒有 plan 的 milestone。** 下表標「待寫」的工作還沒有 plan 檔。寫好後插入索引：M1 的其餘工作接在 032 之後，
+M2–M4 接在 M1 之後、055 之前，M7 接在 M6 之後，M9 放在最後。發布與打包（release artifact、簽章／notarize、
+Homebrew、npm）等上手與文件（M8）完成後再規劃。
 
 ## Milestones
 
 | Milestone | Plans | Exit state |
 | --- | --- | --- |
-| Hardening hotfix | 053 | 單檔過大不再讓整個 review 失敗 |
-| Real review engines | 048、054、056、055 | effective config provenance、local-only 預設下有可用的真實 engine、可量測 finding 品質、有非 OpenAI 的第二意見 |
-| Real repository UX | 019–023、025、024 | 一次定義完整的 scope contract、commit/branch scopes、filters、skip policy |
-| Durable automation beta | 032 | exit-code contract |
-| Usable v1 | 038、039、045、046 | report polish、repository CI、privacy/security 與 onboarding docs |
+| Hardening hotfix | 053 | 單檔過大不再讓整個 review 失敗，eval baseline 不會被整體失敗污染 |
+| M0 Eval 地基 | 056 | 能對現行 reviewer 量出 recall、guard FP、耗時 |
+| M1 介面契約 | 032；待寫：report 外層契約（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts.dismissed`）與 golden fixture、agent 使用說明與 AI 工廠呼叫範例 | 一條 skill 或 shell 流程只靠 exit code 與 JSON 就能分支 |
+| M2 Review 核心 v2 | 待寫 | eval 數字相對 M0 baseline 有改善 |
+| M3 驗證與分級 | 待寫 | guard FP 下降，recall 不退步 |
+| M4 收斂 | 待寫 | 收斂輪數有上限；換 agent 或 worktree 後輪數接得上 |
+| M5 模型中立 | 054、055 | `local-only` 預設下可做完整 review；有非 OpenAI 的第二意見 |
+| M6 Scope 與排除 | 019、020、025、024 | 一次定義完整的 scope contract、commit/branch scopes、skip policy、`.reviewstuffignore` |
+| M7 理解 | 待寫 | 可略讀誤判為零；只讀 brief 就能說出 AI 改了什麼 |
+| M8 上手與文件 | 038、039、045、046；待寫：`init`、CI 範例 | 新使用者與一條 CI pipeline 照文件就能用 |
+| M9 Deep | 待寫 | 高風險路徑的 recall 在 eval 上優於 `standard` |
 
 ## Plan completion checklist
 
@@ -107,7 +118,7 @@ Homebrew、npm、v1 readiness gate）暫時移出主線，等 Usable v1 完成�
 - Machine-owned schema 依上方兩階段政策處理：持久化之前只需 current fixture，之後要有 current 與
   previous-version fixture 與 migration；user-authored config 維持 raw config → resolved config，只有
   實際相容需求才加入 legacy fixture。
-- 新增任何 `.reviewstuff.yaml` 欄位或 CLI config override 時，同步更新 048 的 provenance source
+- 新增任何 `.reviewstuff.yaml` 欄位或 CLI config override 時，若 048 已完成，同步更新它的 provenance source
   coverage 與 `EffectiveConfigReportV1` fixtures。
 - 新增的 error 能在 human 與 machine-readable boundary 被穩定處理。
 - 依當前實作更新需要長期維護的文件；下一個 plan 不需要先修正本 plan 的遺留問題。

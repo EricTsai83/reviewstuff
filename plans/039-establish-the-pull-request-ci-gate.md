@@ -14,5 +14,5 @@ fake providers/fixtures。
 artifact allowlist；document required checks。
 
 **Accept:** fork PR無 secrets/write token；failure能定位 typecheck/unit/build/e2e；CI不需 credentials；uploaded diagnostics不含
-source/provider/session payload。
+source/provider payload 或 `.reviewstuff/` 本機狀態。
 

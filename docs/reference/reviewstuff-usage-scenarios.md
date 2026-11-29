@@ -1,6 +1,6 @@
 # reviewstuff 使用情境設計
 
-- **日期：** 2026-11-12（2026-11-18 修訂：`eval` 先作為內部工具，dogfood 證明有用再出貨）
+- **日期：** 2026-11-12（2026-11-18 修訂：`eval` 先作為內部工具，dogfood 證明有用再出貨；2026-11-29 修訂：新增 AI 工廠這個角色與 §3.11「沒人盯的 AI 工廠」，§3.10 的 exit code 契約提前到第一版）
 - **狀態：** 草案。這份文件是產品設計的上游：指令、檔位、輸出格式都從這裡的情境推導。和
   [《產品設計藍圖》](reviewstuff-product-design.md)衝突時以本文件為準，再回頭修改藍圖。
 - **讀者：** 決定產品方向的人
@@ -25,7 +25,8 @@
 |---|---|---|
 | **開發者** | 一個人或小團隊。大部分 code 由 coding agent（Claude Code、Codex、Cursor 等）寫，自己負責產品方向與最後把關。不想逐行讀每個改動，但不想失去對產品的掌控。 | ✅ 主要對象 |
 | **開發者的 coding agent** | 在迴圈裡寫 code 的 agent。需要穩定的 JSON、知道什麼時候可以宣告完成、不會被同一個問題來回卡住。 | ✅ |
-| **團隊與 CI** | 在 PR 上跑 review 的隊友與 pipeline。 | 之後 |
+| **AI 工廠** | 把寫 → 驗證 → review → 開 PR → merge 串成沒人盯的流程：skill（例如 tstack `full-send`）、編排器（T3 Code、GitHub Actions、`claude -p`、`codex exec`）。review 是其中一個節點。需要穩定的 exit code 與 JSON、不被寫程式的 agent 左右的結論、換 agent 接手也不會遺失的跨輪狀態。 | ✅ 主要對象 |
+| **團隊與 CI** | 在 PR 上跑 review 的隊友與 pipeline。 | 部分：exit code 契約隨 AI 工廠進第一版；CI 範例與 artifact 之後 |
 
 ---
 
@@ -37,6 +38,10 @@
 **週一下午**，你回到電腦前。diff 有 1,200 行，你不讀，先看變更簡報。五分鐘內你知道它做了什麼、順手把 CI 的 timeout
 改長了（你沒要求）、該先看哪兩個檔案。你請 agent 撤掉 CI 的改動，讀完那兩個檔案，開 PR。（→ 接手 AI 的成果）
 
+**週二晚上**，你下班前把「訂閱方案降級」交給一條自動流程，整晚沒人看。流程在 agent 宣稱做完時呼叫 reviewstuff，
+依 exit code 決定往下走還是退回修；第三輪仍有一個 finding 雙方各有道理，流程停在開 PR 之前，把兩邊的理由留給你。
+週三早上你花兩分鐘做決定，流程接著把 PR 開完。（→ 沒人盯的 AI 工廠）
+
 **週三**，簡報提醒這次改到付款流程，建議跑深度檢查。深度檢查畫出前後的流程圖：「付款失敗」多了一條直接進入
 「已啟用」的路。這不是你要的。（→ 改到關鍵流程）
 
@@ -46,7 +51,7 @@
 **隔週一**，你休假回來，agent 這幾天合了 38 個 commit。你跑一次追進度，十分鐘知道產品多了什麼、哪些流程變了、
 有哪兩件事需要你決定，然後標記「看懂了」。（→ 離開幾天後追上進度）
 
-這一週裡，reviewstuff 做了兩件事：**讓 agent 自己把品質收斂好**，以及**讓你不讀完每一行也掌握產品**。
+這一週裡，reviewstuff 做了兩件事：**讓 agent 和 AI 工廠自己把品質收斂好**，以及**讓你不讀完每一行也掌握產品**。
 
 ---
 
@@ -150,7 +155,7 @@ $ reviewstuff review --json
 | `verdict: "no-issues"`、`final: true` | 回報你「做完了」，附上 review 結論 |
 | `verdict: "issues-found"` | 修掉，再跑一次 |
 | `verdict: "incomplete"` | 不得宣稱通過；告訴你原因，例如模型 timeout、有檔案沒審到 |
-| 超過輪數上限（預設 3 輪） | **停下來**告訴你「這個做法可能有問題」，不要繼續修 |
+| `roundLimitReached: true`（第 3 輪仍有未解決的 finding） | **停下來**告訴你「這個做法可能有問題」，不要繼續修 |
 
 **成功的感覺。** 你收到「做完了」的時候，這份成果已經過一次獨立的 review；agent 不會陷入無限修改。
 
@@ -360,8 +365,71 @@ $ reviewstuff review --dry-run-request
 
 **情境。** 隊友開 PR，CI 跑 reviewstuff。review 結論決定 CI 的結果，變更簡報存成 artifact，要不要貼到 PR 由團隊的 CI 決定。
 
-**為什麼延後。** 第一版先把開發者自己的情境做好。這個情境用到的是同一套 review 與簡報，只是多了 CI 範例與
-exit code 政策。
+**為什麼延後。** 第一版先把開發者自己與 AI 工廠的情境做好。exit code 契約已經隨 §3.11「沒人盯的 AI 工廠」進入第一版；
+這個情境只多了 CI 範例與 artifact 的做法。
+
+---
+
+### 3.11 沒人盯的 AI 工廠
+
+**情境。** 你把一個任務交給自動流程，例如 tstack `full-send` 這類 skill，或用 T3 Code、GitHub Actions 串起來的 workflow：
+agent 寫 code、證明有效、review、開 PR、等 CI。整個過程沒有人看。review 是其中一個節點，流程靠它的結論決定往下走還是退回。
+寫程式的 agent 不能控制這個結論，流程中途換一個 agent 接手，也要接得上前面的輪次。
+
+**流程做什麼。**
+
+```
+$ reviewstuff review --json --fail-on important
+```
+
+流程只看 exit code 決定分支，JSON 給修正的 agent 用：
+
+| exit code | 意思 | 流程該做什麼 |
+|---|---|---|
+| `0` | 結論可信，沒有達到門檻的 finding | 往下走：開 PR |
+| `1` | 結論可信，有達到門檻的 finding | 交給 agent 修；認為是刻意的就 `reviewstuff dismiss <id> --reason "..."`；再呼叫一次 |
+| `2` | 沒有可信的結論：`incomplete`（timeout、有檔案沒審到）、設定錯誤、執行失敗 | **不得當作通過**；重試一次，仍然是 `2` 就停下來問人 |
+
+**流程看到什麼（第三輪仍沒有共識）。**
+
+```json
+{
+  "verdict": "issues-found",
+  "tier": "standard",
+  "final": true,
+  "round": 3,
+  "roundLimitReached": true,
+  "counts": { "important": 1, "nit": 0, "preExisting": 0, "dismissed": 2 },
+  "findings": [
+    {
+      "id": "f4",
+      "status": "open",
+      "severity": "important",
+      "title": "Keep the old plan when the downgrade charge fails",
+      "file": "src/billing/plan-change.ts",
+      "startLine": 88,
+      "endLine": 95,
+      "body": "降級扣款失敗時直接套用新方案，使用者會失去已付費的功能。"
+    }
+  ]
+}
+```
+
+`roundLimitReached` 為 `true` 時，流程**停下來**：不再修、不開 PR、不 merge，把仍未解決的 finding 和 agent 的反駁理由留給人。
+
+**接下來。** 早上你看到兩種結果之一：一個附上 review 結論與輪數的 PR；或一個停在關卡前、清楚寫出卡在哪裡、需要你決定什麼的任務。
+
+**成功的感覺。** 不會看到「review timeout 被當成通過」，也不會看到「agent 跟 reviewer 來回改了 20 輪」。流程中途崩潰重跑時，
+沒有新變更就直接拿到上一輪的結果，不重新呼叫模型，也不會重算輪數。
+
+**用到的功能。** `--json`、exit code 契約、`--fail-on`、`incomplete`、跨輪狀態、輪數上限與 `roundLimitReached`、`dismiss --reason`、
+`counts.dismissed`、沒有新變更時沿用上一輪結果。
+
+**刻意的取捨。** 寫程式的 agent 可以 `dismiss`，否則刻意的設計會永遠擋住流程。代價是 agent 可能用 dismiss 混過關卡，所以每個 dismiss
+都要寫理由，數量留在 `counts.dismissed`，內容留在跨輪狀態裡，讓人事後看得到。
+
+**不做。** 不提供調整輪數上限或停止條件的參數，迴圈控制在 reviewstuff 的程式裡；不編排流程、不開 PR、不 merge、不在 PR 上留言，
+這些交給 skill 與編排器。
 
 ---
 
@@ -376,8 +444,9 @@ exit code 政策。
 | `reviewstuff init` | 第一次在專案裡使用 |
 | `reviewstuff review --quick` | Agent 邊寫邊檢查 |
 | `reviewstuff review` | Agent 交差前的關卡、接手 AI 的成果、團隊 PR 的 CI review |
+| `reviewstuff review --json --fail-on important` | 沒人盯的 AI 工廠、團隊 PR 的 CI review |
 | `reviewstuff review --deep` | 改到關鍵流程 |
-| `reviewstuff dismiss` | Agent 邊寫邊檢查 |
+| `reviewstuff dismiss` | Agent 邊寫邊檢查、沒人盯的 AI 工廠 |
 | `reviewstuff brief`（`--html`、`--since`、`--since-ack`） | 接手 AI 的成果、離開幾天後追上進度 |
 | `reviewstuff ack` | 離開幾天後追上進度 |
 | `reviewstuff eval`、`eval add --from-fix`（dogfood 證明有用才出貨，見 §5「先用 prototype 驗證的情境」） | 被 bug 咬過之後、換模型或改規則之前 |
@@ -404,6 +473,9 @@ exit code 政策。
 | 超過輪數上限時，agent 應該停下來回報，而不是繼續修（寫在 agent 使用說明裡） | Agent 交差前的關卡 |
 | 簡報的寫法規則：先講要你決定的事、用白話、不放用不到的 hash 和路徑 | 離開幾天後追上進度 |
 | `eval --model` 與基準並排比較 | 換模型或改規則之前 |
+| exit code 契約進第一版：`0` 通過、`1` 有達到門檻的 finding、`2` 沒有可信的結論（含 `incomplete`） | 沒人盯的 AI 工廠 |
+| report 的 `roundLimitReached` 欄位，讓流程不必自己數輪數 | 沒人盯的 AI 工廠 |
+| `counts.dismissed`：dismiss 的數量留在 report 裡 | 沒人盯的 AI 工廠 |
 
 ### 4.4 沒有情境支撐，延後或刪掉
 
@@ -414,6 +486,7 @@ exit code 政策。
 | 整個 repo 的產品地圖 | 延後 | 等「追上進度」證明有用再做 |
 | 內嵌 model checker | 延後 | 等流程差異圖的 eval 結果 |
 | 成本報表 | 不做 | 沒有情境 |
+| 調整輪數上限或停止條件的參數 | 不做 | 迴圈控制屬於 reviewstuff，不屬於呼叫端（§3.11「沒人盯的 AI 工廠」） |
 
 ---
 
@@ -442,3 +515,5 @@ dogfood 時記錄自己是否真的會在修完 bug 後用 `eval add --from-fix`
 2. **「看懂到哪裡」要不要依 branch 分開記？** 建議第一版只記一個，跟著目前 branch 的 HEAD。
 3. **agent 使用說明要不要也提供 Claude Code、Codex 的 skill 格式？** 建議第一版只寫進 AGENTS.md（多數 harness 都會讀），
    其他格式等有人需要再做。
+4. **AI 工廠每個 agent 用不同 worktree 時，跨輪狀態放哪裡？** `.reviewstuff/` 在 checkout 裡，換 worktree 就看不到上一輪。
+   建議第一版以 branch 為鍵存在 git common dir（所有 worktree 共用），換 agent 或換 worktree 都接得上；實作前先用 dogfood 確認。
