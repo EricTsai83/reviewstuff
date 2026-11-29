@@ -2,14 +2,7 @@ import { expect, test } from "bun:test";
 import {
   decodeReviewFindingV1,
 } from "../../src/domain/finding";
-import {
-  decodeReviewReport,
-  decodeReviewReportV3,
-  decodeReviewReportV4,
-  decodeReviewReportV5,
-  decodeReviewReportV6,
-  decodeReviewReportV7,
-} from "../../src/domain/report";
+import { decodeReviewReportV7 } from "../../src/domain/report";
 
 const readFixture = async (name: string): Promise<unknown> =>
   JSON.parse(
@@ -21,9 +14,6 @@ const readFixture = async (name: string): Promise<unknown> =>
 test("current report fixture passes the strict v7 decode boundary", async () => {
   const fixture = await readFixture("review-report-v7.json");
 
-  expect(JSON.stringify(decodeReviewReport(fixture))).toBe(
-    JSON.stringify(fixture),
-  );
   expect(JSON.stringify(decodeReviewReportV7(fixture))).toBe(
     JSON.stringify(fixture),
   );
@@ -55,29 +45,13 @@ test("v7 rejects a redaction summary that contradicts its reasons", async () => 
   ).toThrow("redaction summary duplicate reason");
 });
 
-test("previous v6 fixture migrates with recorded privacy and no redaction evidence", async () => {
-  const fixture = await readFixture("review-report-v6.json");
-  const migrated = decodeReviewReport(fixture);
-
-  expect(migrated.schemaVersion).toBe(7);
-  // v6 recorded a real privacy decision, so the marker stays "recorded"; the
-  // report predates redaction evidence, so the summary is empty.
-  expect(migrated.privacyEvidence).toBe("recorded");
-  expect(migrated.redaction).toEqual({
-    schemaVersion: 1,
-    totalRedactions: 0,
-    reasons: [],
-  });
-  expect(() => decodeReviewReportV7(fixture)).toThrow();
-});
-
-test("v6 rejects invalid workload, privacy, and contradictory values", async () => {
-  const report = decodeReviewReportV6(
-    await readFixture("review-report-v6.json"),
+test("v7 rejects invalid workload, privacy, and contradictory values", async () => {
+  const report = decodeReviewReportV7(
+    await readFixture("review-report-v7.json"),
   );
   const reviewedFile = report.coverage.files[0];
   if (reviewedFile?.status !== "reviewed") {
-    throw new Error("Expected the v4 fixture to start with a reviewed file");
+    throw new Error("Expected the v7 fixture to start with a reviewed file");
   }
 
   const invalidReports: ReadonlyArray<unknown> = [
@@ -110,19 +84,19 @@ test("v6 rejects invalid workload, privacy, and contradictory values", async () 
   ];
 
   for (const invalidReport of invalidReports) {
-    expect(() => decodeReviewReportV6(invalidReport)).toThrow(
+    expect(() => decodeReviewReportV7(invalidReport)).toThrow(
       "Invalid review report",
     );
   }
 
   expect(() =>
-    decodeReviewReportV6({
+    decodeReviewReportV7({
       ...report,
       privacy: { ...report.privacy, decision: "refused" },
     })
   ).toThrow();
   expect(() =>
-    decodeReviewReportV6({
+    decodeReviewReportV7({
       ...report,
       privacy: {
         mode: "local-only",
@@ -132,86 +106,27 @@ test("v6 rejects invalid workload, privacy, and contradictory values", async () 
     })
   ).toThrow();
   expect(() =>
-    decodeReviewReportV6({
+    decodeReviewReportV7({
       ...report,
       workload: "deep",
     })
   ).toThrow();
+  expect(() =>
+    decodeReviewReportV7({
+      ...report,
+      privacyEvidence: "assumed-by-migration",
+    })
+  ).toThrow();
 });
 
-test("previous v5 fixture defaults workload to standard when migrated", async () => {
-  const fixture = await readFixture("review-report-v5.json");
-  const migrated = decodeReviewReport(fixture);
-
-  expect(migrated).toMatchObject({
-    schemaVersion: 7,
-    workload: "standard",
-    privacy: {
-      mode: "cloud-allowed",
-      transport: "cloud",
-      decision: "allowed",
-    },
-  });
-  expect(() => decodeReviewReportV6(fixture)).toThrow();
-  expect(decodeReviewReportV5(fixture).schemaVersion).toBe(5);
-});
-
-test("v4 fixture migrates through v5 to the current report", async () => {
-  const fixture = await readFixture("review-report-v4.json");
-  const migrated = decodeReviewReport(fixture);
-
-  expect(migrated).toMatchObject({
-    schemaVersion: 7,
-    workload: "standard",
-    privacy: {
-      mode: "local-only",
-      transport: "local",
-      decision: "allowed",
-    },
-  });
-  expect(() => decodeReviewReportV5(fixture)).toThrow();
-  expect(decodeReviewReportV4(fixture).schemaVersion).toBe(4);
-});
-
-test("v3 fixture migrates through v4 to the current report", async () => {
-  const fixture = await readFixture("review-report-v3.json");
-  const migrated = decodeReviewReport(fixture);
-
-  expect(migrated).toMatchObject({
-    schemaVersion: 7,
-    workload: "standard",
-    privacy: { mode: "local-only", transport: "local", decision: "allowed" },
-    summary: { truncatedFiles: 0 },
-    coverage: { schemaVersion: 2 },
-    budget: { totalReservedTokens: 0, fitsBudget: true },
-  });
-  expect(() => decodeReviewReportV4(fixture)).toThrow();
-  expect(decodeReviewReportV3(fixture).schemaVersion).toBe(3);
-});
-
-test("v2 fixtures still migrate through v3 and v4 to the current report", async () => {
-  const migrated = decodeReviewReport(await readFixture("review-report-v2.json"));
-
-  expect(migrated.schemaVersion).toBe(7);
-  // A pre-v5 report has no observed privacy decision, so the migrated value is
-  // marked as assumed rather than presented as evidence.
-  expect(migrated.privacyEvidence).toBe("assumed-by-migration");
-  expect(migrated.redaction).toEqual({
-    schemaVersion: 1,
-    totalRedactions: 0,
-    reasons: [],
-  });
-  expect(migrated.findings[0]).toMatchObject({
-    severity: "medium",
-    category: "correctness",
-    confidence: 1,
-  });
-});
-
-test("unknown report versions are refused instead of guessed", () => {
-  expect(() => decodeReviewReport({ schemaVersion: 8 })).toThrow(
-    "Unsupported review report schema version: 8",
+test("other report versions are refused instead of guessed", async () => {
+  const report = decodeReviewReportV7(
+    await readFixture("review-report-v7.json"),
   );
+
+  for (const schemaVersion of [6, 8]) {
+    expect(() => decodeReviewReportV7({ ...report, schemaVersion })).toThrow();
+  }
 });
 
 test.each([

@@ -13,12 +13,6 @@ export const ReviewFileSourceSchema = Schema.Literals([
 
 export type ReviewFileSource = typeof ReviewFileSourceSchema.Type;
 
-export const LegacyReviewedFileCoverageSchema = Schema.Struct({
-  path: NonEmptyStringSchema,
-  source: ReviewFileSourceSchema,
-  status: Schema.Literal("reviewed"),
-});
-
 export const ReviewedFileCoverageSchema = Schema.Struct({
   path: NonEmptyStringSchema,
   source: ReviewFileSourceSchema,
