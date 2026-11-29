@@ -137,18 +137,31 @@ const buildCoverageFiles = (
   diff: GitDiff,
   selection: ReviewSelectionV1,
 ): ReadonlyArray<ReviewFileCoverage> => {
-  const binaryCoverage = diff.files.flatMap((file) =>
-    file.kind === "binary"
-      ? [{
+  const skippedCoverage = diff.files.flatMap(
+    (file): ReadonlyArray<ReviewFileCoverage> => {
+      const identity = {
         path: file.path,
         source: file.source,
         status: "skipped" as const,
-        reason: "binary" as const,
-      }]
-      : []
+      };
+      switch (file.kind) {
+        case "text":
+          return [];
+        case "binary":
+          return [{ ...identity, reason: "binary" }];
+        case "oversized":
+          return [{
+            ...identity,
+            reason: "diff-too-large",
+            limitBytes: file.limitBytes,
+          }];
+        case "unsupported":
+          return [{ ...identity, reason: "unsupported-diff" }];
+      }
+    },
   );
 
-  return [...selection.coverage.files, ...binaryCoverage].sort(
+  return [...selection.coverage.files, ...skippedCoverage].sort(
     compareReviewFileIdentity,
   );
 };
@@ -219,7 +232,7 @@ const buildReviewReport = (
       findings: findings.length,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: truncatedFiles === 0 && skippedFiles === 0,
       files: coverageFiles,
     },

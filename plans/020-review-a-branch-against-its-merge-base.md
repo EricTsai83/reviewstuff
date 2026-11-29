@@ -38,7 +38,7 @@ type ReviewScope =
 scope 只剩上面兩種，git 層也少一條路徑。
 
 **In:** `--base <ref>`、`rev-parse --verify <ref>^{commit}` 驗證、一次解析 merge-base、從 merge-base 到工作樹的
-diff 收集（沿用 053 的大小預檢與單檔 skip）、scope 進 report 與 request（改變既有欄位，依 README 的版本政策 bump 並只維護 current fixture）、human/JSON 顯示範圍、刪除 `--staged`。
+diff 收集（沿用 `src/git/git-diff.ts` 的單檔 skip：diff 超過上限或無法歸屬時只跳過該檔）、scope 進 report 與 request（改變既有欄位，依 README 的版本政策 bump 並只維護 current fixture）、human/JSON 顯示範圍、刪除 `--staged`。
 **Out:** 精確 commit 範圍（`--from`）、自動推斷 base branch、自動 fetch、`--path` 篩選。這些都沒有情境支撐，
 需要時再寫 plan。
 

@@ -101,7 +101,7 @@ describe("reviewstuff binary", () => {
         skippedFiles: 0,
         findings: 0,
       },
-      coverage: { schemaVersion: 2, complete: true, files: [] },
+      coverage: { schemaVersion: 3, complete: true, files: [] },
       budget: {
         schemaVersion: 1,
         unit: "tokens",

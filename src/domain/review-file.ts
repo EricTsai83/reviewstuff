@@ -46,13 +46,23 @@ export const BinarySkippedFileCoverageSchema = Schema.Struct({
   reason: Schema.Literal("binary"),
 });
 
-export const LargeSkippedFileCoverageSchema = Schema.Struct({
+/**
+ * Reading the patch stopped at the limit, so the report records only the limit
+ * the diff exceeded, not its full size.
+ */
+export const DiffTooLargeSkippedFileCoverageSchema = Schema.Struct({
   path: NonEmptyStringSchema,
   source: ReviewFileSourceSchema,
   status: Schema.Literal("skipped"),
-  reason: Schema.Literal("file-too-large"),
-  sizeBytes: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+  reason: Schema.Literal("diff-too-large"),
   limitBytes: PositiveIntegerSchema,
+});
+
+export const UnsupportedDiffSkippedFileCoverageSchema = Schema.Struct({
+  path: NonEmptyStringSchema,
+  source: ReviewFileSourceSchema,
+  status: Schema.Literal("skipped"),
+  reason: Schema.Literal("unsupported-diff"),
 });
 
 export type ReviewedFileCoverage = typeof ReviewedFileCoverageSchema.Type;
@@ -63,7 +73,8 @@ export type ReviewFileCoverage =
   | TruncatedFileCoverage
   | typeof RequestBudgetSkippedFileCoverageSchema.Type
   | typeof BinarySkippedFileCoverageSchema.Type
-  | typeof LargeSkippedFileCoverageSchema.Type;
+  | typeof DiffTooLargeSkippedFileCoverageSchema.Type
+  | typeof UnsupportedDiffSkippedFileCoverageSchema.Type;
 
 export interface ReviewFileIdentity {
   readonly path: string;

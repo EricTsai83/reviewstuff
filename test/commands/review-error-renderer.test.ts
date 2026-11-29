@@ -231,14 +231,6 @@ describe("renderReviewError", () => {
       }),
       "Unable to terminate Git after read diff.",
     ],
-    [
-      new GitExecutionError({
-        operation: "inspect changed file",
-        failure: "file-inspection",
-        cause: undefined,
-      }),
-      "Unable to inspect changed file because file inspection failed.",
-    ],
   ])("renders every review error category", (error, message) => {
     expect(renderReviewError(error)).toBe(message);
   });

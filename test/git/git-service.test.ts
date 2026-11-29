@@ -707,7 +707,7 @@ describe("GitService temporary repository integration", () => {
           readonly path: string;
           readonly source: "staged" | "working-tree" | "untracked";
           readonly status: "reviewed" | "truncated" | "skipped";
-          readonly reason?: "binary" | "file-too-large" | "request-budget";
+          readonly reason?: "binary" | "diff-too-large" | "unsupported-diff" | "request-budget";
           readonly selectedHunks?: number;
           readonly totalHunks?: number;
           readonly sizeBytes?: string;
@@ -756,4 +756,90 @@ describe("GitService temporary repository integration", () => {
       },
     ]);
   });
+
+  test("skips only files whose diff exceeds the Git output limit", async () => {
+    const repository = await FileSystem.FileSystem.pipe(
+      Effect.flatMap((fileSystem) =>
+        fileSystem.makeTempDirectory({ prefix: "reviewstuff-git-service-" })
+      ),
+      Effect.provide(BunServices.layer),
+      Effect.runPromise,
+    );
+    // About 5.5 MiB of ordinary lines, above the 4 MiB patch limit.
+    const lines = (label: string) =>
+      `${
+        Array.from(
+          { length: 150_000 },
+          (_unused, index) => `export const ${label}${index} = "line ${index}";`,
+        ).join("\n")
+      }\n`;
+
+    await runGit(repository, ["init", "--quiet"]).pipe(Effect.runPromise);
+    await Bun.write(`${repository}/rewritten.txt`, lines("before"));
+    await Bun.write(`${repository}/one-line.txt`, lines("same"));
+    await Bun.write(`${repository}/normal.ts`, "export const value = 1;\n");
+    await runGit(repository, ["add", "--", "."]).pipe(Effect.runPromise);
+    await runGit(repository, [
+      "-c",
+      "user.name=reviewstuff",
+      "-c",
+      "user.email=reviewstuff@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "initial",
+    ]).pipe(Effect.runPromise);
+
+    await Bun.write(`${repository}/rewritten.txt`, lines("after"));
+    await Bun.write(
+      `${repository}/one-line.txt`,
+      lines("same").replace("same0 = ", "same0 = 1 + "),
+    );
+    await Bun.write(`${repository}/normal.ts`, "export const value = 2;\n");
+    await Bun.write(`${repository}/untracked.txt`, lines("new"));
+
+    const cliResult = await CommandRunner.pipe(
+      Effect.flatMap((runner) =>
+        runner.run({
+          program: process.execPath,
+          args: [cliSourcePath, "review", "--json"],
+          workingDirectory: repository,
+          timeout: 60_000,
+          maxOutputBytes: 4 * 1024 * 1024,
+        })
+      ),
+      Effect.provide(commandRunnerLive),
+      Effect.runPromise,
+    );
+    const report = JSON.parse(cliResult.stdout) as {
+      readonly coverage: {
+        readonly complete: boolean;
+        readonly files: ReadonlyArray<{
+          readonly path: string;
+          readonly status: string;
+          readonly reason?: string;
+          readonly limitBytes?: number;
+        }>;
+      };
+    };
+    const byPath = new Map(
+      report.coverage.files.map((file) => [file.path, file]),
+    );
+
+    expect(cliResult.exitCode).toBe(0);
+    expect(report.coverage.complete).toBe(false);
+    expect(byPath.get("rewritten.txt")).toMatchObject({
+      status: "skipped",
+      reason: "diff-too-large",
+      limitBytes: 4 * 1024 * 1024,
+    });
+    expect(byPath.get("untracked.txt")).toMatchObject({
+      status: "skipped",
+      reason: "diff-too-large",
+      limitBytes: 4 * 1024 * 1024,
+    });
+    // The file itself is above the limit, but its diff is one hunk.
+    expect(byPath.get("one-line.txt")).toMatchObject({ status: "reviewed" });
+    expect(byPath.get("normal.ts")).toMatchObject({ status: "reviewed" });
+  }, 120_000);
 });

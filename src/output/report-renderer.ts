@@ -38,7 +38,11 @@ const renderSkippedFile = (
     return `- ${path} [${source}] — 0 of ${file.totalHunks} hunks selected (request budget)`;
   }
 
-  return `- ${path} [${source}] — ${file.sizeBytes} bytes exceeds the ${file.limitBytes} byte file limit`;
+  if (file.reason === "unsupported-diff") {
+    return `- ${path} [${source}] — diff output could not be attributed to this file`;
+  }
+
+  return `- ${path} [${source}] — diff exceeds the ${file.limitBytes} byte limit`;
 };
 
 const renderTruncatedFile = (

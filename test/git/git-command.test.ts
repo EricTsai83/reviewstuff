@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import {
-  readGitObjectSize,
   requireGitSuccess,
   resolveEmptyTreeObjectId,
 } from "../../src/git/git-command";
@@ -39,40 +38,6 @@ describe("Git command helpers", () => {
     fixture.verify();
   });
 
-  test("reads object size after verifying the object spec", async () => {
-    const fixture = makeGitRunnerFixture();
-    const objectId = "b".repeat(40);
-    fixture.expectGit(
-      ["rev-parse", "--verify", "--quiet", ":./file.ts"],
-      gitResult(`${objectId}\n`),
-    );
-    fixture.expectGit(["cat-file", "-s", objectId], gitResult("123\n"));
-
-    expect(
-      await readGitObjectSize(fixture.runner, ":./file.ts", "/repo").pipe(
-        Effect.runPromise,
-      ),
-    ).toBe(123n);
-    fixture.verify();
-  });
-
-  test("returns undefined only for a missing object", async () => {
-    const fixture = makeGitRunnerFixture();
-    fixture.expectGit(
-      ["rev-parse", "--verify", "--quiet", "HEAD:deleted.ts"],
-      gitResult("", 1),
-    );
-
-    expect(
-      await readGitObjectSize(
-        fixture.runner,
-        "HEAD:deleted.ts",
-        "/repo",
-      ).pipe(Effect.runPromise),
-    ).toBeUndefined();
-    fixture.verify();
-  });
-
   test("maps non-zero Git exits to a classified command error", async () => {
     const fixture = makeGitRunnerFixture();
     fixture.expectGit(
@@ -95,55 +60,21 @@ describe("Git command helpers", () => {
     fixture.verify();
   });
 
-  test.each([
-    ["empty tree", ["hash-object", "-t", "tree", "/dev/null"], "bad-id\n"],
-    [
-      "object ID",
-      ["rev-parse", "--verify", "--quiet", ":./file.ts"],
-      "bad-id\n",
-    ],
-  ] as const)("rejects invalid %s metadata", async (kind, args, stdout) => {
+  test("rejects invalid empty-tree metadata", async () => {
     const fixture = makeGitRunnerFixture();
-    fixture.expectGit(args, gitResult(stdout));
+    const stdout = "bad-id\n";
+    fixture.expectGit(["hash-object", "-t", "tree", "/dev/null"], gitResult(stdout));
 
-    const error = kind === "empty tree"
-      ? await resolveEmptyTreeObjectId(fixture.runner, "/repo").pipe(
-        Effect.flip,
-        Effect.runPromise,
-      )
-      : await readGitObjectSize(fixture.runner, ":./file.ts", "/repo").pipe(
-        Effect.flip,
-        Effect.runPromise,
-      );
+    const error = await resolveEmptyTreeObjectId(fixture.runner, "/repo").pipe(
+      Effect.flip,
+      Effect.runPromise,
+    );
 
     expect(error).toBeInstanceOf(GitInvalidOutputError);
     if (!(error instanceof GitInvalidOutputError)) {
       throw new Error("Expected GitInvalidOutputError");
     }
     expect(error.outputBytes).toBe(Buffer.byteLength(stdout));
-    fixture.verify();
-  });
-
-  test("rejects invalid object-size metadata", async () => {
-    const fixture = makeGitRunnerFixture();
-    const objectId = "c".repeat(40);
-    fixture.expectGit(
-      ["rev-parse", "--verify", "--quiet", ":./file.ts"],
-      gitResult(objectId),
-    );
-    fixture.expectGit(["cat-file", "-s", objectId], gitResult("large\n"));
-
-    const error = await readGitObjectSize(
-      fixture.runner,
-      ":./file.ts",
-      "/repo",
-    ).pipe(Effect.flip, Effect.runPromise);
-
-    expect(error).toBeInstanceOf(GitInvalidOutputError);
-    if (!(error instanceof GitInvalidOutputError)) {
-      throw new Error("Expected GitInvalidOutputError");
-    }
-    expect(error.operation).toBe("inspect git object");
     fixture.verify();
   });
 

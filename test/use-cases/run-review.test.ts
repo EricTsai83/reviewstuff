@@ -736,7 +736,7 @@ test("runReview produces deterministic findings from added marker lines", async 
       findings: 1,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: true,
       files: [
         {
@@ -829,7 +829,7 @@ test("runReview reports deterministic incomplete coverage", async () => {
     findings: 0,
   });
   expect(report.coverage).toEqual({
-    schemaVersion: 2,
+    schemaVersion: 3,
     complete: false,
     files: [
       {

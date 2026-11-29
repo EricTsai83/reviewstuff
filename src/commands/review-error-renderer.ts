@@ -49,8 +49,6 @@ const renderGitExecutionFailure = (error: GitExecutionError): string => {
       return `Unable to start Git while attempting to ${error.operation}.`;
     case "command-termination":
       return `Unable to terminate Git after ${error.operation}.`;
-    case "file-inspection":
-      return `Unable to ${error.operation} because file inspection failed.`;
   }
 };
 

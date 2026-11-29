@@ -19,7 +19,7 @@ CODEX_API_KEY=... reviewstuff review --engine codex-cli --privacy cloud-allowed 
 ```
 
 **設計決策：只當模型，不當 agent。** diff、context 與 prompt 全部由 reviewstuff 組好，從 stdin 送進
-`codex exec`；scope、coverage 與 053 的大小限制仍由 reviewstuff 決定。這樣 `--dry-run-request` 仍能精確預覽送出的內容，
+`codex exec`；scope、coverage 與 diff 大小上限（`src/git/git-diff.ts`）仍由 reviewstuff 決定。這樣 `--dry-run-request` 仍能精確預覽送出的內容，
 coverage 也不必相信模型的自我回報（Codex `/review` 本身不回報漏看哪些檔案）。實作時以當下 `codex exec --help`
 核對參數，預期組合是：
 
@@ -34,7 +34,7 @@ coverage 也不必相信模型的自我回報（Codex `/review` 本身不回報�
 `ReviewEngineInvalidOutputError`；stderr 只放在 `cause`，不進 render 或 log。
 
 **In:** registry entry `codex-cli`（`provider: openai`、`transport: "cloud"`、`acceptsAnyModel: true`、model optional）；
-有上限的 stdin（若 053 已為 `CommandRequest` 加上，直接沿用；否則本 plan 加）；暫存目錄的建立與清除；
+`CommandRequest` 新增有上限的 optional stdin；暫存目錄的建立與清除；
 參數組合；輸出 decode 成 057 的 engine 輸出；report 記錄 Codex CLI 版本（`codex --version`），讓 eval 能比較；
 fake runner 測試；opt-in live smoke。
 **Out:** 讓 Codex 讀 repo 的 agent 模式（屬於 M9 Deep）、Claude 訂閱的同類 engine（Anthropic 2026 年 2 月起

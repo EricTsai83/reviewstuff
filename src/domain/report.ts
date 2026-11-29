@@ -2,10 +2,11 @@ import * as Schema from "effect/Schema";
 import { ReviewFindingV1Schema } from "./finding";
 import {
   BinarySkippedFileCoverageSchema,
-  LargeSkippedFileCoverageSchema,
+  DiffTooLargeSkippedFileCoverageSchema,
   RequestBudgetSkippedFileCoverageSchema,
   ReviewedFileCoverageSchema,
   TruncatedFileCoverageSchema,
+  UnsupportedDiffSkippedFileCoverageSchema,
 } from "./review-file";
 import {
   ReviewRedactionSummaryV1Schema,
@@ -16,8 +17,8 @@ import { ReviewAllowedPrivacyDecisionSchema } from "./privacy";
 import { ReviewWorkloadSchema } from "./workload";
 import { NonNegativeIntegerSchema } from "../shared/schema-primitives";
 
-const ReviewCoverageV2Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(2),
+const ReviewCoverageV3Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(3),
   complete: Schema.Boolean,
   files: Schema.Array(
     Schema.Union([
@@ -25,7 +26,8 @@ const ReviewCoverageV2Schema = Schema.Struct({
       TruncatedFileCoverageSchema,
       RequestBudgetSkippedFileCoverageSchema,
       BinarySkippedFileCoverageSchema,
-      LargeSkippedFileCoverageSchema,
+      DiffTooLargeSkippedFileCoverageSchema,
+      UnsupportedDiffSkippedFileCoverageSchema,
     ]),
   ),
 });
@@ -64,7 +66,7 @@ export const ReviewReportV7Schema = Schema.Struct({
   privacyEvidence: ReviewReportPrivacyEvidenceSchema,
   workload: ReviewWorkloadSchema,
   summary: ReviewReportSummaryV4Schema,
-  coverage: ReviewCoverageV2Schema,
+  coverage: ReviewCoverageV3Schema,
   budget: ReviewBudgetEstimateV1Schema,
   redaction: ReviewRedactionSummaryV1Schema,
   findings: Schema.Array(ReviewFindingV1Schema),

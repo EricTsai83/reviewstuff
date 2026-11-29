@@ -42,10 +42,7 @@ export class GitCommandError extends Data.TaggedError("GitCommandError")<{
 
 export class GitExecutionError extends Data.TaggedError("GitExecutionError")<{
   readonly operation: string;
-  readonly failure:
-    | "command-start"
-    | "command-termination"
-    | "file-inspection";
+  readonly failure: "command-start" | "command-termination";
   readonly cause: unknown;
 }> {}
 

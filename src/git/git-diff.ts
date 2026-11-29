@@ -45,7 +45,25 @@ export interface GitBinaryFile extends GitFileMetadata {
   readonly kind: "binary";
 }
 
-export type GitFile = GitTextFile | GitBinaryFile;
+/**
+ * The patch exceeded `gitPatchMaxOutputBytes`. Reading stopped at the limit,
+ * so only the limit is known, not the full patch size.
+ */
+export interface GitOversizedFile extends GitFileMetadata {
+  readonly kind: "oversized";
+  readonly limitBytes: number;
+}
+
+/** Git printed a diff this parser cannot attribute to the file. */
+export interface GitUnsupportedFile extends GitFileMetadata {
+  readonly kind: "unsupported";
+}
+
+export type GitFile =
+  | GitTextFile
+  | GitBinaryFile
+  | GitOversizedFile
+  | GitUnsupportedFile;
 
 export interface GitDiff {
   readonly files: ReadonlyArray<GitFile>;
@@ -239,7 +257,19 @@ const readDiffPatch = Effect.fn("GitDiff.readDiffPatch")(function* ({
     maxOutputBytes: gitPatchMaxOutputBytes,
     workingDirectory: repositoryRoot,
     timeoutMilliseconds: gitDiffTimeoutMilliseconds,
-  });
+  }).pipe(
+    // One oversized patch skips only its own file; every other failure still
+    // fails the review, because it says nothing about a single file.
+    Effect.catchTag("GitCommandOutputLimitError", (error) =>
+      Effect.succeed({
+        ...fileMetadata(target, source),
+        kind: "oversized" as const,
+        limitBytes: error.maxOutputBytes,
+      })),
+  );
+  if ("kind" in patchResult) {
+    return patchResult;
+  }
   if (!expectedExitCodes.has(patchResult.exitCode)) {
     return yield* makeGitCommandError(operation, patchResult);
   }
@@ -263,10 +293,7 @@ const readDiffPatch = Effect.fn("GitDiff.readDiffPatch")(function* ({
   const records = yield* parseUnifiedDiff(patchResult.stdout, operation);
   const selected = selectTargetRecords(records, target);
   if (selected === undefined) {
-    return yield* new GitInvalidOutputError({
-      operation,
-      outputBytes: Buffer.byteLength(patchResult.stdout),
-    });
+    return { ...fileMetadata(target, source), kind: "unsupported" };
   }
 
   return mergeTargetRecords(selected, target, source);

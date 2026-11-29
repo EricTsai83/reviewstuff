@@ -468,7 +468,7 @@
               <tr><td>Git timeout</td><td>每個 command 最多 10 秒</td><td>避免 review 卡在 child process</td></tr>
               <tr><td>一般 metadata 上限</td><td>4 MiB combined stdout/stderr</td><td>限制 change-listing 等機器輸出的資源用量</td></tr>
               <tr><td>Object metadata 上限</td><td>1 KiB combined stdout/stderr</td><td>object ID 與 size 應是極小輸出</td></tr>
-              <tr><td>單一 patch 上限</td><td>4 MiB combined stdout/stderr</td><td>超限代表無法證明 patch 完整，因此整次失敗</td></tr>
+              <tr><td>單一 patch 上限</td><td>4 MiB combined stdout/stderr</td><td>超限時只把該檔標為 <code>diff-too-large</code> 跳過，其他檔案照常 review；coverage 因此不完整</td></tr>
               <tr><td>Binary patch</td><td>建立 <code>kind: "binary"</code> file</td><td>保留變更身分，交給 use case 轉成 coverage</td></tr>
               <tr><td>逐檔並行</td><td>每組最多四個 target</td><td>兼顧吞吐與 process 壓力</td></tr>
               <tr><td>輸出格式</td><td>關閉 color 與 external diff</td><td>保持 parser 與 review 結果穩定</td></tr>
@@ -530,7 +530,7 @@
         <h3>刻意接受的取捨</h3>
         <ul>
           <li><strong>逐檔執行 Git：</strong>process 數量較多，但每個檔案能獨立套用 parsing、binary 與 unavailable 政策。</li>
-          <li><strong>4 MiB command output budget：</strong>能明確限制資源，但超限會讓整次 Git diff 失敗，而不是產生部分 patch。</li>
+          <li><strong>4 MiB command output budget：</strong>能明確限制資源。單一 patch 超限時不產生部分 patch，而是只跳過該檔（<code>diff-too-large</code>）；無法歸屬到目標檔案的 diff 輸出同樣只跳過該檔（<code>unsupported-diff</code>）。其他 Git 指令超限仍讓整次失敗。</li>
           <li><strong>依賴 stderr 關鍵字分類：</strong>能提供實用錯誤類別，但仍需以 <code>LC_ALL=C</code> 固定語系，未知訊息會退回 <code>unknown</code>。</li>
           <li><strong>conflict 採 fail-fast：</strong>結果較可信，但不能針對無衝突檔案產生部分 review。</li>
         </ul>

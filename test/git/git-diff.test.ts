@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import { collectDiffPatches } from "../../src/git/git-diff";
+import {
+  collectDiffPatches,
+  gitPatchMaxOutputBytes,
+} from "../../src/git/git-diff";
 import {
   GitChangedFileUnavailableError,
-  GitCommandOutputLimitError,
+  GitCommandTimeoutError,
   GitInvalidOutputError,
 } from "../../src/git/git-errors";
-import { CommandOutputLimitError } from "../../src/platform/command-runner";
+import {
+  CommandOutputLimitError,
+  CommandTimeoutError,
+} from "../../src/platform/command-runner";
 import { gitResult, makeGitRunnerFixture } from "./git-runner-fixture";
 
 const repositoryRoot = "/repo";
@@ -276,7 +282,7 @@ describe("Git diff patch collection", () => {
     },
   );
 
-  test("refuses to attribute a record that reports another path", async () => {
+  test("skips a file whose only record reports another path", async () => {
     const fixture = makeGitRunnerFixture();
     const output = addedPatch("other.ts");
     fixture.expectGit(
@@ -284,14 +290,19 @@ describe("Git diff patch collection", () => {
       gitResult(output),
     );
 
-    const error = await collectDiffPatches({
+    const collection = await collectDiffPatches({
       runner: fixture.runner,
       targets: [target("wanted.ts")],
       source: "staged",
       repositoryRoot,
-    }).pipe(Effect.flip, Effect.runPromise);
+    }).pipe(Effect.runPromise);
 
-    expect(error).toBeInstanceOf(GitInvalidOutputError);
+    expect(collection.files).toEqual([{
+      kind: "unsupported",
+      path: "wanted.ts",
+      source: "staged",
+      status: "M",
+    }]);
     fixture.verify();
   });
 
@@ -346,7 +357,7 @@ describe("Git diff patch collection", () => {
     fixture.verify();
   });
 
-  test("fails when no record can be attributed to the requested path", async () => {
+  test("skips a file when no record can be attributed to it", async () => {
     const fixture = makeGitRunnerFixture();
     const output = `${addedPatch("other.ts")}${addedPatch("another.ts")}`;
     fixture.expectGit(
@@ -354,7 +365,7 @@ describe("Git diff patch collection", () => {
       gitResult(output),
     );
 
-    const error = await collectDiffPatches({
+    const collection = await collectDiffPatches({
       runner: fixture.runner,
       targets: [{
         path: "wanted.ts",
@@ -364,13 +375,15 @@ describe("Git diff patch collection", () => {
       }],
       source: "staged",
       repositoryRoot,
-    }).pipe(Effect.flip, Effect.runPromise);
+    }).pipe(Effect.runPromise);
 
-    expect(error).toBeInstanceOf(GitInvalidOutputError);
-    if (!(error instanceof GitInvalidOutputError)) {
-      throw new Error("Expected GitInvalidOutputError");
-    }
-    expect(error.outputBytes).toBe(Buffer.byteLength(output));
+    expect(collection.files).toEqual([{
+      kind: "unsupported",
+      path: "wanted.ts",
+      previousPath: "missing.ts",
+      source: "staged",
+      status: "R",
+    }]);
     fixture.verify();
   });
 
@@ -470,14 +483,49 @@ describe("Git diff patch collection", () => {
     fixture.verify();
   });
 
-  test("keeps the command output cap as a fatal typed failure", async () => {
+  test("skips only the file whose patch exceeds the output cap", async () => {
+    const fixture = makeGitRunnerFixture();
+    fixture.expectGit(
+      (args) => args[0] === "diff" && args.includes("huge.ts"),
+      new CommandOutputLimitError({
+        program: "git",
+        maxOutputBytes: gitPatchMaxOutputBytes,
+        observedOutputBytes: gitPatchMaxOutputBytes + 1,
+      }),
+    );
+    fixture.expectGit(
+      (args) => args[0] === "diff" && args.includes("small.ts"),
+      gitResult(addedPatch("small.ts")),
+    );
+
+    const collection = await collectDiffPatches({
+      runner: fixture.runner,
+      targets: [target("huge.ts"), target("small.ts")],
+      source: "staged",
+      repositoryRoot,
+    }).pipe(Effect.runPromise);
+
+    expect(collection.files[0]).toEqual({
+      kind: "oversized",
+      path: "huge.ts",
+      source: "staged",
+      status: "M",
+      limitBytes: gitPatchMaxOutputBytes,
+    });
+    expect(collection.files[1]).toMatchObject({
+      kind: "text",
+      path: "small.ts",
+    });
+    fixture.verify();
+  });
+
+  test("keeps other patch command failures fatal", async () => {
     const fixture = makeGitRunnerFixture();
     fixture.expectGit(
       (args) => args[0] === "diff" && args.includes("file.ts"),
-      new CommandOutputLimitError({
+      new CommandTimeoutError({
         program: "git",
-        maxOutputBytes: 4 * 1024 * 1024,
-        observedOutputBytes: 4 * 1024 * 1024 + 1,
+        timeoutMilliseconds: 60_000,
       }),
     );
 
@@ -488,7 +536,7 @@ describe("Git diff patch collection", () => {
       repositoryRoot,
     }).pipe(Effect.flip, Effect.runPromise);
 
-    expect(error).toBeInstanceOf(GitCommandOutputLimitError);
+    expect(error).toBeInstanceOf(GitCommandTimeoutError);
     fixture.verify();
   });
 

@@ -16,7 +16,7 @@
     "findings": 1
   },
   "coverage": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "complete": false,
     "files": [
       {

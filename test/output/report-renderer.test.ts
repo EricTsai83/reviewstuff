@@ -24,7 +24,7 @@ test("terminal reports escape control characters in untrusted fields", () => {
       findings: 1,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: true,
       files: [
         {
@@ -95,14 +95,14 @@ test("terminal reports incomplete coverage and skip reasons", () => {
     privacyEvidence: "recorded",
     workload: "light",
     summary: {
-      changedFiles: 3,
+      changedFiles: 4,
       reviewedFiles: 0,
       truncatedFiles: 1,
-      skippedFiles: 2,
+      skippedFiles: 3,
       findings: 0,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: false,
       files: [
         {
@@ -123,9 +123,14 @@ test("terminal reports incomplete coverage and skip reasons", () => {
           path: "fixtures/large.json",
           source: "working-tree",
           status: "skipped",
-          reason: "file-too-large",
-          sizeBytes: "600000",
-          limitBytes: 524288,
+          reason: "diff-too-large",
+          limitBytes: 4194304,
+        },
+        {
+          path: "src/odd.ts",
+          source: "working-tree",
+          status: "skipped",
+          reason: "unsupported-diff",
         },
       ],
     },
@@ -146,13 +151,18 @@ test("terminal reports incomplete coverage and skip reasons", () => {
   const output = renderTerminalReport(report);
 
   expect(output).toContain(
-    "Review coverage incomplete: fully reviewed 0, truncated 1, and skipped 2 of 3",
+    "Review coverage incomplete: fully reviewed 0, truncated 1, and skipped 3 of 4",
   );
   expect(output).toContain(
     "src/partial.ts [working-tree] — 1 of 2 hunks selected (request budget)",
   );
   expect(output).toContain("assets/binary\\u001b[31m.dat [untracked] — binary file");
-  expect(output).toContain("600000 bytes exceeds the 524288 byte file limit");
+  expect(output).toContain(
+    "fixtures/large.json [working-tree] — diff exceeds the 4194304 byte limit",
+  );
+  expect(output).toContain(
+    "src/odd.ts [working-tree] — diff output could not be attributed to this file",
+  );
   expect(output).not.toContain("\u001b");
   expect(output).toContain("Review workload: light.");
   expect(output).toContain("Request budget: 18688 of 128000 tokens reserved");
@@ -177,7 +187,7 @@ test("terminal reports files skipped by the request budget", () => {
       findings: 0,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: false,
       files: [{
         path: "src/oversized.ts",
@@ -222,7 +232,7 @@ test("terminal reports state redaction only when the payload carried it", () => 
       findings: 0,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: true,
       files: [{
         path: "src/keys.ts",
@@ -279,7 +289,7 @@ test("machine output escapes what the terminal renderer escapes", () => {
       findings: 1,
     },
     coverage: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       complete: true,
       files: [{
         path: "src/unsafe.ts",
