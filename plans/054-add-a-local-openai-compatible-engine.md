@@ -36,7 +36,7 @@ bounded body、timeout 與 error mapping。實作開始時先以 opt-in smoke �
 optional（`OPENAI_COMPATIBLE_API_KEY`，缺席時不送 `Authorization`）；HTTP 只允許 loopback；`--dry-run-request`
 顯示 endpoint 與判定的 transport。
 **Out:** 自動偵測或啟動 local server、下載模型、model 清單探測、`openai` engine 的 endpoint override、
-retry（036）、針對特定模型調 prompt。
+provider retry、針對特定模型調 prompt。
 
 **Steps:** 先寫 endpoint → transport 的 decision table 與 pure tests（含 `127.1`、`[::1]`、
 `localhost.example.com`、大小寫、port）；registry 接受 endpoint；把 Responses engine 的 provider label 參數化，

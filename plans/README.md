@@ -54,13 +54,12 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
   build 授權時才執行。需要 compiled binary 的 plan 必須另列 binary smoke。
 - 不把 credentials、provider payload、未 redacted session 或使用者 source 上傳為 CI artifact。
 - Machine-owned schema（report、request、coverage、selection）的版本政策分兩個階段：
-  - **Pre-persistence（029 之前）：** 沒有任何 report 被寫入 disk 或由 tagged release 發布，因此
-    schema 變更時仍 bump 版本號，但只維護 current fixture 與 decoder，不新增 migration。027 負責
-    刪除現有 V2–V6 migration 與 fixtures，讓 `decodeReviewReport` 只接受 current version。
-  - **Persisted（029 起）：** 任何被 session 持久化或 tagged release 發布過的版本都要保留
-    migration、previous-version fixture 與 `assumed-by-migration` 類型的證據標記。
-  - 為了讓 bump 次數可控，scope（019）、coverage 語意（025）、provider metadata（037）各只允許
-    一次 report bump；exit-code gate（032）不得進入 report schema。
+  - **Pre-persistence（跨輪狀態寫入 `.reviewstuff/` 之前）：** 沒有任何 report 被寫入 disk 或由 tagged release
+    發布，因此 schema 變更時仍 bump 版本號，但只維護 current fixture 與 decoder，不新增 migration。
+  - **Persisted（跨輪狀態落地或第一個 tagged release 起）：** 任何被寫入 disk 或發布過的版本都要保留
+    migration 與 previous-version fixture。
+  - 為了讓 bump 次數可控，scope（019）與 coverage 語意（025）各只允許一次 report bump；exit-code gate（032）
+    不得進入 report schema。
 
 ## Status and plan index
 
@@ -79,16 +78,6 @@ report schema 在一個 milestone 內被 bump 四次，並不允許建立 flag�
 | [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | Real repository UX |
 | [ ] TODO | 024 | [Apply `.reviewstuffignore` As Exclusion-only Policy](./024-apply-reviewstuffignore-as-exclusion-only-policy.md) | Real repository UX |
 | [ ] TODO | 032 | [Define The Review Exit-code Contract](./032-define-the-review-exit-code-contract.md) | Durable automation beta |
-| [ ] TODO | 027 | [Define The Persisted Review Session Schema](./027-define-the-persisted-review-session-schema.md) | Durable automation beta |
-| [ ] TODO | 028 | [Store And Load Sessions Atomically](./028-store-and-load-sessions-atomically.md) | Durable automation beta |
-| [ ] TODO | 029 | [Persist Successful Review Sessions](./029-persist-successful-review-sessions.md) | Durable automation beta |
-| [ ] TODO | 030 | [Query Stored Findings](./030-query-stored-findings.md) | Durable automation beta |
-| [ ] TODO | 031 | [Replay A Deterministic Repair Prompt](./031-replay-a-deterministic-repair-prompt.md) | Durable automation beta |
-| [ ] TODO | 033 | [Stream Review Events As NDJSON](./033-stream-review-events-as-ndjson.md) | Durable automation beta |
-| [ ] TODO | 034 | [Aggregate A Minimal Doctor Report](./034-aggregate-a-minimal-doctor-report.md) | Durable automation beta |
-| [ ] TODO | 035 | [Add A Sandboxed Codex CLI Engine](./035-add-a-sandboxed-codex-cli-engine.md) | Durable automation beta |
-| [ ] TODO | 036 | [Retry Only Safe Provider Failures](./036-retry-only-safe-provider-failures.md) | Durable automation beta |
-| [ ] TODO | 037 | [Persist Provider Run Metadata](./037-persist-provider-run-metadata.md) | Durable automation beta |
 | [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | Usable v1 |
 | [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | Usable v1 |
 | [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | Usable v1 |
@@ -105,7 +94,7 @@ Homebrew、npm、v1 readiness gate）暫時移出主線，等 Usable v1 完成�
 | Hardening hotfix | 053 | 單檔過大不再讓整個 review 失敗 |
 | Real review engines | 048、054、056、055 | effective config provenance、local-only 預設下有可用的真實 engine、可量測 finding 品質、有非 OpenAI 的第二意見 |
 | Real repository UX | 019–023、025、024 | 一次定義完整的 scope contract、commit/branch scopes、filters、skip policy |
-| Durable automation beta | 032、027–031、033–037 | exit-code contract、sessions、queries、NDJSON、doctor、Codex CLI、provider reliability |
+| Durable automation beta | 032 | exit-code contract |
 | Usable v1 | 038、039、045、046 | report polish、repository CI、privacy/security 與 onboarding docs |
 
 ## Plan completion checklist
@@ -115,7 +104,7 @@ Homebrew、npm、v1 readiness gate）暫時移出主線，等 Usable v1 完成�
 - `bun run typecheck` 通過。
 - `bun test` 通過；若該命令因 repository script 觸發 build，先取得 build 授權。
 - 需要 compiled artifact 的 plan 另跑它列出的 smoke commands。
-- Machine-owned schema 依上方兩階段政策處理：029 之前只需 current fixture，029 起要有 current 與
+- Machine-owned schema 依上方兩階段政策處理：持久化之前只需 current fixture，之後要有 current 與
   previous-version fixture 與 migration；user-authored config 維持 raw config → resolved config，只有
   實際相容需求才加入 legacy fixture。
 - 新增任何 `.reviewstuff.yaml` 欄位或 CLI config override 時，同步更新 048 的 provenance source

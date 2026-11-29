@@ -112,7 +112,7 @@ value/source。加入新 config 欄位時，必須同步更新 source coverage �
 - 編輯、產生或自動修復 `.reviewstuff.yaml`。
 - Global、organization、central repository config 或 inheritance。
 - Array merge/deduplication rules。
-- Credentials、engine health、storage 或 network diagnostics（由 034 doctor 負責）。
+- Credentials、engine health、storage 或 network diagnostics。
 - Watch mode、remote upload、telemetry 或 adaptive configuration。
 - 任意 path prompt instructions。
 

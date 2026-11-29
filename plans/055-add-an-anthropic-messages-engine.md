@@ -5,7 +5,7 @@
 **Depends on:** 056。現有 engine contract 以 `src/engines/review-engine.ts` 與
 `src/engines/review-engine-registry.ts` 為準。 **Learning:** a second provider adapter behind one engine contract。
 
-**問題：** 現有與規劃中的真實 engine（OpenAI、Codex CLI）都來自 OpenAI。寫 code 的 agent 若也是
+**問題：** 現有的真實 engine（OpenAI）來自 OpenAI。寫 code 的 agent 若也是
 OpenAI 模型，review 就不是「獨立的第二意見」。
 
 **Working state:**
@@ -30,8 +30,8 @@ structured output 參數名稱、`anthropic-version` header 與 stop reason 列�
 **In:** registry entry（`transport: "cloud"`、`acceptsAnyModel: true`、model 必填）、`ANTHROPIC_API_KEY` 讀取、
 request body 映射（`systemInstructions` → `system`，prompt/context → user message）、structured output、
 response decode、error 映射、fake transport tests、opt-in live smoke。
-**Out:** retry（036）、prompt caching、extended thinking、streaming、tool use、Bedrock/Vertex 端點、
-provider metadata 與 usage（037）。
+**Out:** provider retry、prompt caching、extended thinking、streaming、tool use、Bedrock/Vertex 端點、
+provider metadata 與 usage。
 
 **Steps:** 先以 fixture response 寫 decode 與 error mapping 的 pure tests；再實作 request builder 與 transport；
 registry 與 privacy e2e；用 056 的 eval set 跑一次 live，與 OpenAI engine 的結果並列記在完成備註。
