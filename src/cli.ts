@@ -18,7 +18,7 @@ const AppLive = GitService.layer.pipe(
 );
 
 const rootCommand = Command.make("reviewstuff").pipe(
-  Command.withDescription("A code review CLI scaffold."),
+  Command.withDescription("Review Git changes with an AI engine."),
   Command.withSubcommands([reviewCommand]),
 );
 

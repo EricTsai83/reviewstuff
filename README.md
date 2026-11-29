@@ -1,6 +1,9 @@
 # reviewstuff (work in progress)
 
-Minimal Bun-powered CLI scaffold for reviewstuff.
+A local code review CLI that reviews Git changes with an AI engine and reports
+findings as human-readable text or JSON. It is designed to be the review node
+in AI coding pipelines; see the
+[product design](./docs/reference/reviewstuff-product-design.md).
 
 ## Repository configuration
 
@@ -17,6 +20,10 @@ review:
   timeoutMs: 120000
   concurrency: 2
 ```
+
+The `fake` engine only reports `REVIEWSTUFF_FAKE_FINDING` markers and exists
+for tests. For a real review, use `engine: openai` with a `model`, set
+`OPENAI_API_KEY`, and allow cloud transport (see `privacy` below).
 
 `reviewstuff review`, nested-directory invocations, and `review --dir <path>`
 all load configuration from the selected repository root. Missing, blank, and
@@ -46,7 +53,7 @@ a guarantee that arbitrary sensitive data cannot leave the machine; review
 diffs and configuration before enabling a cloud transport.
 
 Use `reviewstuff review --dry-run-request` to inspect the normalized request
-without invoking the selected engine or writing a review session. Add `--json`
+without invoking the selected engine. Add `--json`
 to emit only that `ReviewRequestV1` JSON document, which makes it suitable for
 machine inspection. The preview is the exact redacted, budget-selected request
 passed to `ReviewEngine`; request-budget token counts are estimates, and a
