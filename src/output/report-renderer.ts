@@ -1,14 +1,14 @@
 import type { ReviewFileCoverage } from "../domain/review-file";
 import type { ReviewReportV9 } from "../domain/report";
 
-const terminalControlCharacter = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
+const terminalControlCharacter = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}]/gu;
 /**
  * `JSON.stringify` leaves C1 controls, U+2028 and U+2029 as literal characters.
  * They are valid JSON but break line-oriented consumers and JavaScript `eval`
  * of the output, so machine output escapes exactly what the terminal renderer
  * escapes.
  */
-const jsonUnsafeCharacter = /[\u007f-\u009f\u2028\u2029]/gu;
+const jsonUnsafeCharacter = /[\u007f-\u009f\u2028\u2029\p{Bidi_Control}]/gu;
 
 export const escapeJsonText = (value: string): string =>
   value.replace(
@@ -39,7 +39,7 @@ const renderSkippedFile = (
   }
 
   if (file.reason === "unsupported-diff") {
-    return `- ${path} [${source}] — diff output could not be attributed to this file`;
+    return `- ${path} [${source}] — unsupported diff or binary type change`;
   }
 
   return `- ${path} [${source}] — diff exceeds the ${file.limitBytes} byte limit`;
@@ -111,7 +111,7 @@ const renderScope = (report: ReviewReportV9): ReadonlyArray<string> =>
 
 export const renderTerminalReport = (report: ReviewReportV9): string => {
   const files = report.coverage.files;
-  if (files.length === 0) {
+  if (files.length === 0 && report.coverage.complete) {
     return [
       "No changes to review.",
       ...renderScope(report),
@@ -140,9 +140,18 @@ export const renderTerminalReport = (report: ReviewReportV9): string => {
     renderFindingSummary(report, reviewedFiles),
     ...renderScope(report),
     ...renderDropped(report),
+    ...(report.dropped.some((item) => item.reason === "unanchored")
+      ? ["Review incomplete because a finding could not be located uniquely."]
+      : []),
+    ...(report.coverage.overlaidPaths ?? []).map((path) =>
+      `Local changes overlap a committed change in ${escapeTerminalText(path)}. Review a clean checkout to verify the commit.`
+    ),
+    ...(report.redaction.reasons.some(({ reason }) => reason === "private-key")
+      ? ["Private key redaction withheld content. Check the affected changes locally."]
+      : []),
     "",
     ...(report.coverage.complete ? [] : [
-      `Review coverage incomplete: fully reviewed ${reviewedFiles}, truncated ${truncatedFiles.length}, and skipped ${skippedFiles.length} of ${files.length} changed file(s).`,
+      `Review coverage incomplete: selected all hunks for ${reviewedFiles}, truncated ${truncatedFiles.length}, and skipped ${skippedFiles.length} of ${files.length} changed file(s).`,
     ]),
     ...(truncatedFiles.length === 0
       ? []

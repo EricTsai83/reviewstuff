@@ -44,6 +44,14 @@ const program = Effect.gen(function* () {
     "src/cli.ts",
     "--compile",
     "--target=bun-darwin-arm64",
+    // The CLI runs inside the repository it reviews, so files there must not
+    // configure the runtime. By default a compiled binary loads both `.env` and
+    // `bunfig.toml` from the working directory, and a `bunfig.toml` preload
+    // runs that repository's code.
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    "--no-compile-autoload-tsconfig",
+    "--no-compile-autoload-package-json",
     `--outfile=${executablePath}`,
   ]);
 

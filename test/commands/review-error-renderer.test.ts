@@ -35,7 +35,7 @@ describe("renderReviewError", () => {
         path: "/repo/.reviewstuff.yaml",
         cause: undefined,
       }),
-      "Unable to read config file /repo/.reviewstuff.yaml.",
+      "Unable to read config file /repo/.reviewstuff.yaml. Check that the baseline contains a regular UTF-8 file.",
     ],
     [
       new ConfigFileParseError({
@@ -63,27 +63,27 @@ describe("renderReviewError", () => {
         model: "gpt-example",
         supportedSelections: [
           "engine=fake, provider=fake, model=fake-reviewer-v1",
-          "engine=openai, provider=openai, model=<required>",
+          "engine=codex-cli, provider=openai, model=default",
         ],
       }),
-      "Unsupported review selection: engine=openai, provider=openai, model=gpt-example. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=openai, provider=openai, model=<required>.",
+      "Unsupported review selection: engine=openai, provider=openai, model=gpt-example. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=codex-cli, provider=openai, model=default.",
     ],
     [
       new ReviewSelectionUnsupportedError({
         engine: "openai",
         supportedSelections: [
           "engine=fake, provider=fake, model=fake-reviewer-v1",
-          "engine=openai, provider=openai, model=<required>",
+          "engine=codex-cli, provider=openai, model=default",
         ],
       }),
-      "Unsupported review selection: engine=openai, provider=<not set>, model=<not set>. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=openai, provider=openai, model=<required>.",
+      "Unsupported review selection: engine=openai, provider=<not set>, model=<not set>. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=codex-cli, provider=openai, model=default.",
     ],
     [
       new ReviewCloudPrivacyError({
         mode: "local-only",
         transport: "cloud",
       }),
-      "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml after confirming repository data may be sent to the configured provider.",
+      "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml at HEAD (the merge base for --base) after confirming repository data may be sent to the configured provider.",
     ],
   ])("renders config failures without causes or stack traces", (error, message) => {
     expect(renderReviewError(error)).toBe(message);
@@ -124,10 +124,10 @@ describe("renderReviewError", () => {
     ).toBe("Review engine failed: Invalid response\\u000afrom engine.");
     expect(
       renderReviewError(
-        new ReviewEngineAuthenticationError({ provider: "openai" }),
+        new ReviewEngineAuthenticationError({ provider: "codex-cli" }),
       ),
     ).toBe(
-      "Review engine authentication failed for provider openai. Set OPENAI_API_KEY to a valid API key and try again.",
+      "Codex requires a ChatGPT login for review. Run `codex login` and choose Sign in with ChatGPT.",
     );
   });
 

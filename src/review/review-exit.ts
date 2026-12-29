@@ -1,15 +1,13 @@
 import type { FindingSeverity } from "../domain/finding";
 import type { ReviewFailOn } from "../domain/gate";
 import type { ReviewReportV9 } from "../domain/report";
-import { isResourceSkip } from "../domain/review-file";
 
 /**
  * The machine contract an AI factory or CI branches on.
  *
  * - `0`: the conclusion is trustworthy and no finding reaches the gate.
  * - `1`: the conclusion is trustworthy and a finding reaches the gate.
- * - `2`: there is no trustworthy conclusion: a file was not reviewed because
- *   of a resource limit, or the command failed or was used incorrectly.
+ * - `2`: incomplete review, failed command or usage error.
  */
 export const reviewExitCodes = {
   passed: 0,
@@ -30,8 +28,7 @@ export type ReviewExitDecision =
   }
   | {
     readonly exitCode: 2;
-    readonly reason: "incomplete-coverage";
-    readonly unreviewedFiles: number;
+    readonly reason: "incomplete-review";
   };
 
 /** Which severities each threshold gates. Pre-existing never gates. */
@@ -49,8 +46,7 @@ export const decideReviewExit = (
   if (report.verdict === "incomplete") {
     return {
       exitCode: reviewExitCodes.noTrustedConclusion,
-      reason: "incomplete-coverage",
-      unreviewedFiles: report.coverage.files.filter(isResourceSkip).length,
+      reason: "incomplete-review",
     };
   }
 

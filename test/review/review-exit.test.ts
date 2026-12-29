@@ -11,7 +11,7 @@ import {
   type ReviewReportV9,
 } from "../../src/domain/report";
 import {
-  isResourceSkip,
+  isIncompleteFile,
   type ReviewFileCoverage,
 } from "../../src/domain/review-file";
 import { decideReviewExit } from "../../src/review/review-exit";
@@ -50,11 +50,14 @@ const report = (
   files: ReadonlyArray<ReviewFileCoverage>,
   findings: ReadonlyArray<ReviewFindingV2> = [],
 ): ReviewReportV9 => {
-  const complete = isCoverageComplete(files);
+  const redaction = { schemaVersion: 1, totalRedactions: 0, reasons: [] } as const;
+  const complete = isCoverageComplete(files, undefined, redaction);
 
   return decodeReviewReportV9({
     ...fixture,
-    verdict: deriveVerdict(complete, findings),
+    dropped: [],
+    redaction,
+    verdict: deriveVerdict(complete, findings, []),
     counts: countFindings(findings),
     findings,
     coverage: { ...fixture.coverage, complete, files },
@@ -114,8 +117,7 @@ describe("review exit decision", () => {
 
     expect(decideReviewExit(report([reviewed, truncated]), undefined)).toEqual({
       exitCode: 2,
-      reason: "incomplete-coverage",
-      unreviewedFiles: 1,
+      reason: "incomplete-review",
     });
   });
 
@@ -155,23 +157,37 @@ describe("review exit decision", () => {
     [{ status: "skipped", reason: "diff-too-large", limitBytes: 1 }, true],
     [{ status: "skipped", reason: "unsupported-diff" }, true],
     [{ status: "truncated", reason: "request-budget", selectedHunks: 1, totalHunks: 2 }, true],
-    [{ status: "skipped", reason: "binary" }, false],
+    [{ status: "skipped", reason: "binary" }, true],
     [{ status: "reviewed", selectedHunks: 1, totalHunks: 1 }, false],
-  ] as const)("classifies %o as a resource skip: %p", (shape, expected) => {
+  ] as const)("classifies %o as incomplete: %p", (shape, expected) => {
     expect(
-      isResourceSkip({ path: "file", source: "working-tree", ...shape }),
+      isIncompleteFile({ path: "file", source: "working-tree", ...shape }),
     ).toBe(expected);
   });
 });
 
 describe("verdict", () => {
+  test("private key redaction prevents complete coverage even with every hunk selected", () => {
+    expect(isCoverageComplete([reviewed], undefined, {
+      schemaVersion: 1,
+      totalRedactions: 1,
+      reasons: [{ reason: "private-key", count: 1 }],
+    })).toBe(false);
+  });
+
+  test("duplicate drops preserve the verdict but unresolved locations require review", () => {
+    const item = { title: "Check the total", file: "cart.ts", detail: "Repeated quote" };
+    expect(deriveVerdict(true, [], [{ ...item, reason: "duplicate" }])).toBe("no-issues");
+    expect(deriveVerdict(true, [], [{ ...item, reason: "unanchored" }])).toBe("incomplete");
+  });
+
   test("a pre-existing finding still means issues were found", () => {
-    expect(deriveVerdict(true, [finding("pre-existing")])).toBe("issues-found");
+    expect(deriveVerdict(true, [finding("pre-existing")], [])).toBe("issues-found");
   });
 
   test("dismissed findings do not count as issues", () => {
     expect(
-      deriveVerdict(true, [{ ...finding("important"), status: "dismissed" }]),
+      deriveVerdict(true, [{ ...finding("important"), status: "dismissed" }], []),
     ).toBe("no-issues");
   });
 });

@@ -24,7 +24,6 @@ export class ReviewEngineAuthenticationError extends Data.TaggedError(
   "ReviewEngineAuthenticationError",
 )<{
   readonly provider: string;
-  readonly statusCode?: number;
 }> {}
 
 export class ReviewEngineConfigurationError extends Data.TaggedError(
@@ -33,21 +32,6 @@ export class ReviewEngineConfigurationError extends Data.TaggedError(
   readonly engine: string;
   readonly field: string;
   readonly message: string;
-}> {}
-
-export class ReviewEngineTransportError extends Data.TaggedError(
-  "ReviewEngineTransportError",
-)<{
-  readonly provider: string;
-  readonly statusCode?: number;
-  /**
-   * Provider-defined error identifiers copied from the response envelope. Only
-   * these two fields are allowlisted: the response body itself stays in `cause`
-   * and is never rendered or logged.
-   */
-  readonly errorType?: string;
-  readonly errorCode?: string;
-  readonly cause: unknown;
 }> {}
 
 /**
@@ -67,24 +51,6 @@ export class ReviewEngineTimeoutError extends Data.TaggedError(
 )<{
   readonly provider: string;
   readonly timeoutMilliseconds: number;
-}> {}
-
-export class ReviewEngineRefusalError extends Data.TaggedError(
-  "ReviewEngineRefusalError",
-)<{
-  readonly provider: string;
-}> {}
-
-export type ReviewEngineIncompleteReason =
-  | "max_output_tokens"
-  | "content_filter"
-  | "unknown";
-
-export class ReviewEngineIncompleteError extends Data.TaggedError(
-  "ReviewEngineIncompleteError",
-)<{
-  readonly provider: string;
-  readonly reason: ReviewEngineIncompleteReason;
 }> {}
 
 export class ReviewEngineEmptyOutputError extends Data.TaggedError(
@@ -110,11 +76,8 @@ export type ReviewEngineError =
   | ReviewEngineFailure
   | ReviewEngineAuthenticationError
   | ReviewEngineConfigurationError
-  | ReviewEngineTransportError
   | ReviewEngineResponseTooLargeError
   | ReviewEngineTimeoutError
-  | ReviewEngineRefusalError
-  | ReviewEngineIncompleteError
   | ReviewEngineEmptyOutputError
   | ReviewEngineInvalidOutputError;
 

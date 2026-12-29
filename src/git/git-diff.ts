@@ -66,6 +66,8 @@ export type GitFile =
   | GitUnsupportedFile;
 
 export interface GitDiff {
+  /** Branch changes whose committed versions are covered by local edits. */
+  readonly overlaidPaths?: ReadonlyArray<string>;
   readonly files: ReadonlyArray<GitFile>;
 }
 
@@ -147,7 +149,13 @@ const mergeTargetRecords = (
   source: ReviewFileSource,
 ): GitFile => {
   const metadata = fileMetadata(target, source);
-  if (records.some((record) => record.binary)) {
+  // A type change is a deletion followed by a creation. A binary deletion
+  // must not hide the new text (for example, a symlink target).
+  const current = target.status === "T" ? records.at(-1) : undefined;
+  if (current?.binary) {
+    return { ...metadata, kind: "unsupported" };
+  }
+  if (current === undefined && records.some((record) => record.binary)) {
     return { ...metadata, kind: "binary" };
   }
 
@@ -357,6 +365,7 @@ export const collectDiffPatches = Effect.fn("GitDiff.collectDiffPatches")(
         args: [
           "diff",
           ...diffBaseArguments,
+          "--ignore-submodules=untracked",
           "--find-copies-harder",
           "--no-color",
           ...gitPatchContentArguments,

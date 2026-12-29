@@ -37,6 +37,7 @@ const listStaged = [
   "diff",
   "--cached",
   "--find-copies-harder",
+  "--ignore-submodules=untracked",
   "--name-status",
   "-z",
   "--diff-filter=ACDMRTUX",
@@ -45,6 +46,7 @@ const listStaged = [
 const listUnstaged = [
   "diff",
   "--find-copies-harder",
+  "--ignore-submodules=untracked",
   "--name-status",
   "-z",
   "--diff-filter=ACDMRTUX",
@@ -61,6 +63,7 @@ const resolveHead = [
   "rev-parse",
   "--verify",
   "--quiet",
+  "--end-of-options",
   "HEAD^{commit}",
 ] as const;
 
@@ -76,7 +79,11 @@ const readDiff = (
   GitService.pipe(
     Effect.flatMap((git) =>
       git.resolveRepository().pipe(
-        Effect.flatMap((repository) => git.readDiff(repository, scope)),
+        Effect.flatMap((repository) =>
+          git.resolveScope(repository, scope).pipe(
+            Effect.flatMap((range) => git.readDiff(repository, range)),
+          )
+        ),
       )
     ),
     Effect.provide(provideGit(runner)),
@@ -221,6 +228,8 @@ describe("GitService orchestration", () => {
       GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
       GIT_CEILING_DIRECTORIES: undefined,
       GIT_NAMESPACE: undefined,
+      GIT_CONFIG_COUNT: undefined,
+      GIT_CONFIG_PARAMETERS: undefined,
     });
     expect(fixture.requests[0]?.args).toEqual([
       ...gitCommandArguments,
@@ -294,7 +303,7 @@ describe("GitService orchestration", () => {
     fixture.expectGit(
       (args) =>
         args[0] === "diff" &&
-        args[1] === "HEAD" &&
+        args[1] === "a".repeat(40) &&
         args.includes("--name-status"),
       gitResult("M\0tracked.ts\0"),
       "normalized working-tree changes",
@@ -302,7 +311,7 @@ describe("GitService orchestration", () => {
     fixture.expectGit(
       (args) =>
         args[0] === "diff" &&
-        args.includes("HEAD") &&
+        args.includes("a".repeat(40)) &&
         args.filter((argument) => argument === "tracked.ts").length === 1,
       gitResult(modifiedPatch("tracked.ts")),
       "merged tracked patch",
@@ -416,6 +425,7 @@ describe("GitService orchestration", () => {
   test("fails before patch collection when conflicts exist", async () => {
     const fixture = makeGitRunnerFixture();
     expectRepositoryPrelude(fixture, "U\0z.ts\0");
+    fixture.expectGit(resolveHead, gitResult("a".repeat(40)));
     fixture.expectGit(listUnstaged, gitResult("U\0b.ts\0U\0z.ts\0"));
 
     const error = await readDiff(fixture.runner).pipe(
@@ -434,6 +444,7 @@ describe("GitService orchestration", () => {
   test("keeps an unmerged path visible when a listing repeats it", async () => {
     const fixture = makeGitRunnerFixture();
     expectRepositoryPrelude(fixture);
+    fixture.expectGit(resolveHead, gitResult("a".repeat(40)));
     // Git lists a conflicted path twice in one unstaged listing, and the
     // per-path deduplication must not drop the unmerged entry.
     fixture.expectGit(listUnstaged, gitResult("M\0c.ts\0U\0c.ts\0"));

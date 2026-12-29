@@ -84,7 +84,7 @@ const isProcessRunning = (pid: number): boolean => {
   }
 };
 
-const run = (args: ReadonlyArray<string>, maxOutputBytes = 1024 * 1024) =>
+const run = (args: ReadonlyArray<string>, maxOutputBytes = 1024 * 1024, strictUtf8Stdout = false) =>
   CommandRunner.pipe(
     Effect.flatMap((runner) =>
       runner.run({
@@ -92,12 +92,22 @@ const run = (args: ReadonlyArray<string>, maxOutputBytes = 1024 * 1024) =>
         args,
         timeout: "5 seconds",
         maxOutputBytes,
+        strictUtf8Stdout,
       }),
     ),
     Effect.provide(live),
   );
 
 describe("CommandRunner", () => {
+  test("strict stdout distinguishes invalid bytes from a real replacement character", async () => {
+    const invalid = await run(["-e", "process.stdout.write(Buffer.from([255]))"], 100, true)
+      .pipe(Effect.flip, Effect.runPromise);
+    expect(invalid).toBeInstanceOf(CommandProcessError);
+    const valid = await run(["-e", 'process.stdout.write("�")'], 100, true)
+      .pipe(Effect.runPromise);
+    expect(valid.stdout).toBe("�");
+  });
+
   test("drains stdout and stderr concurrently", async () => {
     const size = 128 * 1024;
     const result = await run([

@@ -48,6 +48,8 @@ export const gitCommandArguments = [
  * `GIT_DIFF_OPTS` is removed for the same reason as the config pins above: it
  * overrides an explicit `--unified=3` and would silently drop diff context,
  * and being an environment variable it cannot be pinned with `-c`.
+ * `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` carry config that can name a
+ * filter command, which a reviewed `.gitattributes` could then select and run.
  * Optional locks are disabled because reviewing must not mutate the index.
  */
 const gitCommandEnvironment: Readonly<
@@ -64,6 +66,8 @@ const gitCommandEnvironment: Readonly<
   GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
   GIT_CEILING_DIRECTORIES: undefined,
   GIT_NAMESPACE: undefined,
+  GIT_CONFIG_COUNT: undefined,
+  GIT_CONFIG_PARAMETERS: undefined,
 };
 export const gitCommandTimeoutMilliseconds = 10_000;
 /**
@@ -83,6 +87,7 @@ export interface GitCommandOptions {
   readonly maxOutputBytes: number;
   readonly workingDirectory?: string;
   readonly timeoutMilliseconds?: number;
+  readonly strictUtf8Stdout?: boolean;
 }
 
 /** Options for callers that use the metadata cap `requireGitSuccess` applies. */
@@ -107,12 +112,14 @@ export const executeGit = (
     maxOutputBytes,
     workingDirectory,
     timeoutMilliseconds = gitCommandTimeoutMilliseconds,
+    strictUtf8Stdout = false,
   }: GitCommandOptions,
 ) =>
   runner
     .run({
       program: "git",
       args: [...gitCommandArguments, ...args],
+      strictUtf8Stdout,
       ...(workingDirectory === undefined ? {} : { workingDirectory }),
       environment: gitCommandEnvironment,
       timeout: timeoutMilliseconds,

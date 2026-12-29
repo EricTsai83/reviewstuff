@@ -1,13 +1,14 @@
 import * as Schema from "effect/Schema";
 import {
   DroppedFindingSchema,
+  type DroppedFinding,
   type ReviewFindingV2,
   ReviewFindingV2Schema,
 } from "./finding";
 import {
   BinarySkippedFileCoverageSchema,
   DiffTooLargeSkippedFileCoverageSchema,
-  isResourceSkip,
+  isIncompleteFile,
   RequestBudgetSkippedFileCoverageSchema,
   type ReviewFileCoverage,
   ReviewedFileCoverageSchema,
@@ -15,6 +16,7 @@ import {
   UnsupportedDiffSkippedFileCoverageSchema,
 } from "./review-file";
 import {
+  type ReviewRedactionSummaryV1,
   ReviewRedactionSummaryV1Schema,
   validateReviewRedactionSummary,
 } from "./redaction";
@@ -25,13 +27,10 @@ import {
   PositiveIntegerSchema,
 } from "../shared/schema-primitives";
 
-/**
- * `complete` is false only when a file was left out because of a resource
- * limit. A skipped binary file is a policy exclusion and keeps it true.
- */
 const ReviewCoverageV4Schema = Schema.Struct({
   schemaVersion: Schema.Literal(4),
   complete: Schema.Boolean,
+  overlaidPaths: Schema.optionalKey(Schema.Array(Schema.String)),
   files: Schema.Array(
     Schema.Union([
       ReviewedFileCoverageSchema,
@@ -101,7 +100,11 @@ export type ReviewReport = ReviewReportV9;
 
 export const isCoverageComplete = (
   files: ReadonlyArray<ReviewFileCoverage>,
-): boolean => !files.some(isResourceSkip);
+  overlaidPaths: ReadonlyArray<string> | undefined,
+  redaction: ReviewRedactionSummaryV1,
+): boolean =>
+  !files.some(isIncompleteFile) && !overlaidPaths?.length &&
+  !redaction.reasons.some(({ reason }) => reason === "private-key");
 
 export const countFindings = (
   findings: ReadonlyArray<ReviewFindingV2>,
@@ -125,8 +128,9 @@ export const countFindings = (
 export const deriveVerdict = (
   coverageComplete: boolean,
   findings: ReadonlyArray<ReviewFindingV2>,
+  dropped: ReadonlyArray<DroppedFinding>,
 ): ReviewVerdict => {
-  if (!coverageComplete) {
+  if (!coverageComplete || dropped.some((item) => item.reason === "unanchored")) {
     return "incomplete";
   }
 
@@ -140,12 +144,14 @@ const invalidReviewReport = (reason: string): never => {
 };
 
 const validateReportContents = (report: ReviewReportV9): ReviewReportV9 => {
-  const coverageComplete = isCoverageComplete(report.coverage.files);
+  const coverageComplete = isCoverageComplete(
+    report.coverage.files, report.coverage.overlaidPaths, report.redaction,
+  );
   if (report.coverage.complete !== coverageComplete) {
     return invalidReviewReport("coverage completeness does not match file statuses");
   }
 
-  if (report.verdict !== deriveVerdict(coverageComplete, report.findings)) {
+  if (report.verdict !== deriveVerdict(coverageComplete, report.findings, report.dropped)) {
     return invalidReviewReport("verdict does not match coverage and findings");
   }
 

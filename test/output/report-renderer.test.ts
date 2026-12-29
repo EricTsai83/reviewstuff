@@ -153,7 +153,7 @@ test("terminal reports incomplete coverage and every skip reason", () => {
   }));
 
   expect(output).toContain(
-    "Review coverage incomplete: fully reviewed 0, truncated 1, and skipped 4 of 5 changed file(s).",
+    "Review coverage incomplete: selected all hunks for 0, truncated 1, and skipped 4 of 5 changed file(s).",
   );
   expect(output).toContain(
     "src/partial.ts [working-tree] — 1 of 2 hunks selected (request budget)",
@@ -163,7 +163,7 @@ test("terminal reports incomplete coverage and every skip reason", () => {
     "fixtures/large.json [working-tree] — diff exceeds the 4194304 byte limit",
   );
   expect(output).toContain(
-    "src/odd.ts [working-tree] — diff output could not be attributed to this file",
+    "src/odd.ts [working-tree] — unsupported diff or binary type change",
   );
   expect(output).toContain(
     "src/budget.ts [working-tree] — 0 of 3 hunks selected (request budget)",
@@ -224,6 +224,15 @@ test("a review without changes says so", () => {
       coverage: { schemaVersion: 4, complete: true, files: [] },
     })),
   ).toStartWith("No changes to review.");
+});
+
+test("direction controls are escaped without changing decoded paths", () => {
+  const file = "src/\u202etotal\u2069.ts";
+  const value = report({ findings: [finding({ file })] });
+  expect(renderTerminalReport(value)).toContain("src/\\u202etotal\\u2069.ts");
+  const json = renderJsonReport(value);
+  expect(json).toContain("src/\\u202etotal\\u2069.ts");
+  expect(JSON.parse(json).findings[0].file).toBe(file);
 });
 
 test("machine output escapes what the terminal renderer escapes", () => {

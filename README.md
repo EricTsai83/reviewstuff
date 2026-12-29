@@ -1,9 +1,25 @@
 # reviewstuff (work in progress)
 
-A local code review CLI that reviews Git changes with an AI engine and reports
-findings as human-readable text or JSON. It is designed to be the review node
-in AI coding pipelines; see the
-[product design](./docs/reference/reviewstuff-product-design.md).
+Review Git changes through the locally installed Codex CLI and get a terminal
+or JSON report. See the [product design](./docs/reference/reviewstuff-product-design.md).
+
+## First review
+
+Install Codex CLI (tested with 0.180.0) and run `codex login` once, choosing **Sign in with ChatGPT**.
+If `codex login status` already reports a ChatGPT login, you can start here.
+
+```bash
+reviewstuff review --engine codex-cli --privacy cloud-allowed
+```
+
+Codex sends the selected, redacted changes to OpenAI. To inspect the request
+locally first, run `reviewstuff review --engine codex-cli --dry-run-request`.
+
+The compiled CLI skips automatic loading of the working directory's `.env`
+and Bun configuration. No environment variables are required. Reviewstuff
+checks the local ChatGPT login before passing a prompt to Codex and stops
+if it cannot confirm that login. It excludes API keys from both Codex
+commands. Your ChatGPT plan's usage limits and credit settings apply.
 
 ## Repository configuration
 
@@ -13,39 +29,29 @@ Each selected Git working-tree repository may contain one optional
 ```yaml
 review:
   privacy: cloud-allowed
-  engine: openai
-  model: gpt-5.5
+  engine: codex-cli
   timeoutMs: 120000
   concurrency: 2
   failOn: important
 ```
 
-An engine is required: without `review.engine` or `--engine`, `review` exits 2
-instead of guessing. Two real engines are available, and both need cloud
-transport (see `privacy` below):
+Set `review.engine` or pass `--engine` explicitly. For existing configurations,
+replace `engine: openai` with `engine: codex-cli`. Omit `model` to use the
+Codex default. Once the above configuration is committed to the review
+baseline, run `reviewstuff review`.
 
-- `openai` calls the OpenAI Responses API. It needs a `model` and
-  `OPENAI_API_KEY`.
-- `codex-cli` runs the installed Codex CLI (`codex exec`). Sign in once with
-  `codex login` to use a ChatGPT plan during development, or set
-  `CODEX_API_KEY` in CI; `model` is optional and defaults to Codex's own
-  choice. reviewstuff still assembles the diff itself and runs Codex as a plain
-  model call: in an empty temporary directory, with its shell tool, project
-  instructions, user config, and rules disabled, and with the prompt on stdin.
+Reviewstuff assembles the diff and runs `codex exec` in an empty temporary
+directory with the prompt on stdin. It disables the shell, apps, plugins,
+hooks, image tools, subagents, memory reads, and web search. The test engine
+only reports lines containing `REVIEWSTUFF_FAKE_FINDING`. Select it explicitly
+with `--engine fake`. A stored `engine: fake` is a configuration error.
 
-```bash
-codex login
-reviewstuff review --engine codex-cli --privacy cloud-allowed
-```
- The `fake` engine only reports
-`REVIEWSTUFF_FAKE_FINDING` markers and exists for tests; it is never selected
-implicitly and must be chosen with `--engine fake` or `engine: fake`.
-
-`reviewstuff review`, nested-directory invocations, and `review --dir <path>`
-all load configuration from the selected repository root. Missing, blank, and
-comment-only files use defaults. Invalid YAML or unsupported fields fail
-closed. `reviewstuff.config.json`, `.reviewstuff.yml`, and other aliases are
-not loaded.
+Reviewstuff reads the root `.reviewstuff.yaml` from the selected repository's
+`HEAD` for uncommitted reviews and the merge base for `--base` reviews.
+Changes to that file are reviewed under the previous policy. To try settings
+before committing them, use command-line flags. Missing, blank and comment-only
+files use defaults, as do repositories without a first commit. Malformed
+configuration, symlinks and read failures stop the review.
 
 Precedence is `CLI flags > repository configuration > built-in defaults`.
 `review.requestBudget` replaces the default request budget of 128,000 tokens.
@@ -80,22 +86,29 @@ AI pipelines and CI can branch on `reviewstuff review` without parsing output:
 | --- | --- |
 | `0` | The conclusion is trustworthy and no finding reaches the gate. |
 | `1` | The conclusion is trustworthy and at least one finding is at or above `--fail-on` (or `review.failOn`): `important`, or `nit` to include nits. A `pre-existing` finding never gates. |
-| `2` | There is no trustworthy conclusion: a changed file was not fully reviewed because of a resource limit (request budget, a diff over the size limit, or a diff that cannot be attributed to its file), the configuration is invalid or has no engine, the command failed, or it was used incorrectly. |
+| `2` | The review is incomplete, the configuration is invalid, or the command failed. |
 
-Without `--fail-on`, findings never change the exit code, but an incomplete
-review still exits 2: it is never reported as a pass. A skipped binary file is
-a policy exclusion and does not make the review incomplete. The gate lives only
-in the exit code, so the `--json` report is identical with or without
-`--fail-on`; the terminal output ends with a `Result:` line explaining a
-non-zero code. `--dry-run-request` exits 0 when the preview is produced.
+An incomplete review always exits 2. This includes budget or patch limits,
+unattributable diffs, skipped binaries outside the recognized image, font,
+audio and video extensions, private key redactions, and findings whose quotes
+cannot be located uniquely. Review any withheld content locally.
+
+For branch reviews, local edits to a path also changed in a branch commit can
+hide the committed version. The report lists these paths in
+`coverage.overlaidPaths` and returns an incomplete verdict, even if the net
+diff is empty. Review a clean checkout to verify the committed version.
+
+The threshold affects only the exit code. The JSON report is identical with
+or without `--fail-on`. A successful `--dry-run-request` exits 0 because it
+produces a preview.
 
 ## JSON report
 
 `review --json` prints one `ReviewReportV9` document. The fields a pipeline
 branches on are:
 
-- `verdict`: `no-issues`, `issues-found`, or `incomplete`. `incomplete` means a
-  changed file was left out for a resource limit and is never a pass.
+- `verdict`: `no-issues`, `issues-found`, or `incomplete`. `incomplete` means the
+  review needs follow-up before it can be trusted.
 - `counts`: `important`, `nit`, `preExisting`, and `dismissed` findings.
 - `findings`: each has an `id` unique within the report, a `fingerprint` that
   identifies the same problem across runs, a `severity`, a `title` and `body`,
@@ -108,7 +121,8 @@ Engines quote the code they comment on instead of giving line numbers.
 reviewstuff locates the quote in the reviewed diff and computes the lines
 itself; a quote that is missing from the diff, or that matches more than one
 place, is moved to `dropped` with the reason `unanchored` instead of being
-reported at a guessed line.
+reported at a guessed line. This makes the verdict incomplete even if every
+file was covered. Duplicate findings alone do not affect the verdict.
 
 Adding an optional field does not change `schemaVersion`; changing or removing
 a field does.

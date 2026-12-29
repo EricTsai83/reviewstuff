@@ -19,6 +19,12 @@ import {
   runSourceCliProcess,
 } from "./cli-harness";
 
+const commitConfig = async (cwd: string, contents: string) => {
+  await Bun.write(`${cwd}/.reviewstuff.yaml`, contents);
+  await runGit(cwd, ["add", ".reviewstuff.yaml"]);
+  await runGit(cwd, ["commit", "--quiet", "-m", "set review policy"]);
+};
+
 const listRepositoryEntries = async (
   repository: string,
 ): Promise<ReadonlyArray<string>> => {
@@ -113,8 +119,7 @@ describe("reviewstuff binary", () => {
 
   test("review accepts CLI selection overrides over config", async () => {
     const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
+    await commitConfig(cwd,
       [
         "review:",
         "  privacy: cloud-allowed",
@@ -168,8 +173,7 @@ describe("reviewstuff binary", () => {
   test("invalid config does not expose rejected values or a stack trace", async () => {
     const cwd = await makeRepository();
     const rejectedValue = "sk-secret-value";
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
+    await commitConfig(cwd,
       `review:\n  privacy: ${rejectedValue}\n`,
     );
 
@@ -184,34 +188,21 @@ describe("reviewstuff binary", () => {
     expect(result.stderr).not.toContain("at runReview");
   });
 
-  test("missing OpenAI credentials fail with remediation instead of using fake", async () => {
+  test("rejects old API engine config even when a key is present", async () => {
     const cwd = await makeRepository();
-    const result = await runCliExpectingFailure(
-      [
-        "review",
-        "--engine",
-        "openai",
-        "--model",
-        "gpt-example",
-        "--privacy",
-        "cloud-allowed",
-      ],
-      {
-        cwd,
-        env: {
-          ...process.env,
-          OPENAI_API_KEY: "",
-        },
-      },
+    await commitConfig(cwd,
+      "review:\n  engine: openai\n  model: gpt-example\n  privacy: cloud-allowed\n",
     );
+    const result = await runCliExpectingFailure(["review"], {
+      cwd,
+      env: { ...process.env, OPENAI_API_KEY: "test-key" },
+    });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(
-      "Review engine authentication failed for provider openai.",
-    );
-    expect(result.stderr).toContain("Set OPENAI_API_KEY");
-    expect(result.stderr).not.toContain("sk-");
+    expect(result.stderr).toContain("Unsupported review selection: engine=openai");
+    expect(result.stderr).toContain("engine=codex-cli");
+    expect(result.stderr).not.toContain("test-key");
   });
 
   test("unsupported engine selection fails instead of running the fake reviewer", async () => {
@@ -277,9 +268,9 @@ describe("reviewstuff binary", () => {
       ].join("\n"),
     );
 
-    const terminal = await runCli(["review", "--engine", "fake"], { cwd });
+    const terminal = await runCliExpectingExit(["review", "--engine", "fake"], 2, { cwd });
     const report = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--json"], { cwd }),
+      await runCliExpectingExit(["review", "--engine", "fake", "--json"], 2, { cwd }),
     ) as {
       redaction: {
         schemaVersion: number;
@@ -307,8 +298,7 @@ describe("reviewstuff binary", () => {
 
   test("a zero output reserve fails pointing at the config key", async () => {
     const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
+    await commitConfig(cwd,
       [
         "review:",
         "  privacy: cloud-allowed",
@@ -322,8 +312,8 @@ describe("reviewstuff binary", () => {
     await Bun.write(`${cwd}/changed.ts`, "export const changed = true;\n");
 
     const result = await runCliExpectingFailure(
-      ["review", "--engine", "openai", "--model", "gpt-example"],
-      { cwd, env: { ...process.env, OPENAI_API_KEY: "test-key" } },
+      ["review", "--engine", "codex-cli", "--model", "gpt-example"],
+      { cwd },
     );
 
     expect(result.exitCode).toBe(2);
@@ -372,7 +362,7 @@ describe("reviewstuff binary", () => {
     await Bun.write(`${cwd}/repeated.ts`, `${marker}\n${marker}\n`);
 
     const report = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--json"], { cwd }),
+      await runCliExpectingExit(["review", "--engine", "fake", "--fail-on", "important", "--json"], 2, { cwd }),
     ) as {
       findings: ReadonlyArray<unknown>;
       dropped: ReadonlyArray<{ reason: string; detail: string }>;
@@ -561,8 +551,7 @@ describe("request preview", () => {
 
   test("--dry-run-request uses the normal failure exit policy", async () => {
     const repository = await makeRepository();
-    await Bun.write(
-      `${repository}/.reviewstuff.yaml`,
+    await commitConfig(repository,
       "review:\n  engine: unsupported\n",
     );
 
@@ -576,11 +565,11 @@ describe("request preview", () => {
     expect(result.stderr).toContain("Unsupported review selection");
   });
 
-  test("--dry-run-request previews OpenAI without credentials or cloud authorization", async () => {
+  test("--dry-run-request previews Codex without credentials or cloud authorization", async () => {
     const repository = await makeRepository();
     await Bun.write(
-      `${repository}/preview-openai.ts`,
-      "export const previewOpenAI = true;\n",
+      `${repository}/preview-codex.ts`,
+      "export const previewCodex = true;\n",
     );
 
     const result = await runCliProcess(
@@ -588,18 +577,12 @@ describe("request preview", () => {
         "review",
         "--dry-run-request",
         "--engine",
-        "openai",
+        "codex-cli",
         "--model",
         "gpt-example",
         "--json",
       ],
-      {
-        cwd: repository,
-        env: {
-          ...process.env,
-          OPENAI_API_KEY: "",
-        },
-      },
+      { cwd: repository },
     );
     const request = JSON.parse(result.stdout) as {
       options: { model: string };
@@ -612,6 +595,24 @@ describe("request preview", () => {
 });
 
 describe("repository selection", () => {
+  test("uses the committed policy even when the working copy changes", async () => {
+    const cwd = await makeRepository();
+    await commitConfig(cwd, "review:\n  failOn: important\n");
+    await Bun.write(`${cwd}/.reviewstuff.yaml`, "review:\n  engine: fake\n");
+    await Bun.write(`${cwd}/new.ts`, "// REVIEWSTUFF_FAKE_FINDING new\n");
+    await runGit(cwd, ["add", ".reviewstuff.yaml"]);
+    const result = await runCliProcess(["review", "--engine", "fake"], { cwd });
+    expect(result.exitCode, result.stderr).toBe(1);
+  });
+
+  test("only a CLI flag can select the test engine", async () => {
+    const cwd = await makeRepository();
+    await commitConfig(cwd, "review:\n  engine: fake\n");
+    const result = await runCliProcess(["review"], { cwd });
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("Remove engine: fake");
+  });
+
   test("nested cwd resolves root config and root-relative diff paths", async () => {
     const repository = await makeRepository();
     const nested = `${repository}/nested/deeper`;
@@ -620,8 +621,7 @@ describe("repository selection", () => {
       Effect.provide(BunServices.layer),
       Effect.runPromise,
     );
-    await Bun.write(
-      `${repository}/.reviewstuff.yaml`,
+    await commitConfig(repository,
       [
         "review:",
         "  requestBudget:",
@@ -648,7 +648,6 @@ describe("repository selection", () => {
     expect(result.exitCode).toBe(2);
     expect(report.budget.maxTokens).toBe(100);
     expect(report.coverage.files.map((file) => file.path)).toEqual([
-      ".reviewstuff.yaml",
       "root-change.ts",
     ]);
   });
@@ -656,13 +655,11 @@ describe("repository selection", () => {
   test("--dir uses config and diff from the same selected repository", async () => {
     const currentRepository = await makeRepository();
     const selectedRepository = await makeRepository();
-    await Bun.write(
-      `${currentRepository}/.reviewstuff.yaml`,
-      "review:\n  engine: wrong-repository\n",
+    await commitConfig(currentRepository,
+      "review:\n  privacy: invalid\n",
     );
-    await Bun.write(
-      `${selectedRepository}/.reviewstuff.yaml`,
-      "review:\n  engine: fake\n",
+    await commitConfig(selectedRepository,
+      "review:\n  privacy: local-only\n",
     );
     await Bun.write(
       `${selectedRepository}/selected.ts`,
@@ -670,7 +667,7 @@ describe("repository selection", () => {
     );
 
     const result = await runSourceCliProcess(
-      ["review", "--dir", selectedRepository, "--json"],
+      ["review", "--engine", "fake", "--dir", selectedRepository, "--json"],
       { cwd: currentRepository },
     );
     const report = JSON.parse(result.stdout) as {
@@ -687,8 +684,7 @@ describe("repository selection", () => {
   test("invalid repository-root YAML fails closed without exposing values", async () => {
     const repository = await makeRepository();
     const rejectedValue = "sk-secret-parser-value";
-    await Bun.write(
-      `${repository}/.reviewstuff.yaml`,
+    await commitConfig(repository,
       `review: [${rejectedValue}\n`,
     );
 
@@ -706,8 +702,7 @@ describe("repository selection", () => {
   test("invalid typed config does not expose rejected literals", async () => {
     const repository = await makeRepository();
     const rejectedValue = "sk-secret-privacy-value";
-    await Bun.write(
-      `${repository}/.reviewstuff.yaml`,
+    await commitConfig(repository,
       `review:\n  privacy: ${rejectedValue}\n`,
     );
 
@@ -731,9 +726,8 @@ describe("repository selection", () => {
       `${repository}/.reviewstuff.yml`,
       "review:\n  engine: wrong-yml-alias\n",
     );
-    await Bun.write(`${repository}/.reviewstuff.yaml`, "review:\n  engine: fake\n");
 
-    const result = await runSourceCliProcess(["review", "--json"], {
+    const result = await runSourceCliProcess(["review", "--engine", "fake", "--json"], {
       cwd: repository,
     });
     const report = JSON.parse(result.stdout) as {
@@ -745,7 +739,6 @@ describe("repository selection", () => {
     expect(result.stderr).toBe("");
     expect(report.budget.maxTokens).toBe(128_000);
     expect(report.coverage.files.map((file) => file.path)).toEqual([
-      ".reviewstuff.yaml",
       ".reviewstuff.yml",
       "reviewstuff.config.json",
     ]);
@@ -891,21 +884,19 @@ describe("review exit-code contract", () => {
 
   test("review.failOn in config gates", async () => {
     const cwd = await withFinding();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
-      "review:\n  engine: fake\n  failOn: nit\n",
+    await commitConfig(cwd,
+      "review:\n  failOn: nit\n",
     );
 
-    const configured = await runCliProcess(["review", "--json"], { cwd });
+    const configured = await runCliProcess(["review", "--engine", "fake", "--json"], { cwd });
 
     expect(configured.exitCode).toBe(1);
   });
 
   test("an invalid review.failOn is a config error", async () => {
     const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
-      "review:\n  engine: fake\n  failOn: severe\n",
+    await commitConfig(cwd,
+      "review:\n  failOn: severe\n",
     );
 
     const result = await runCliProcess(["review"], { cwd });
@@ -918,11 +909,9 @@ describe("review exit-code contract", () => {
 
   test("an incomplete review exits 2 even without --fail-on", async () => {
     const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/.reviewstuff.yaml`,
+    await commitConfig(cwd,
       [
         "review:",
-        "  engine: fake",
         "  requestBudget:",
         "    maxTokens: 100",
         "    fixedRequestOverheadTokens: 0",
@@ -932,7 +921,7 @@ describe("review exit-code contract", () => {
     );
     await Bun.write(`${cwd}/large.ts`, largeTextContent(4_000, "budget"));
 
-    const result = await runCliProcess(["review"], { cwd });
+    const result = await runCliProcess(["review", "--engine", "fake"], { cwd });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toContain("Result: no trustworthy conclusion.");
@@ -940,7 +929,7 @@ describe("review exit-code contract", () => {
 
   test("a skipped binary file does not make the review incomplete", async () => {
     const cwd = await makeRepository();
-    await Bun.write(`${cwd}/image.dat`, new Uint8Array([0, 1, 2, 3]));
+    await Bun.write(`${cwd}/image.png`, new Uint8Array([0, 1, 2, 3]));
 
     const result = await runCliProcess(["review", "--engine", "fake", "--json"], {
       cwd,
@@ -949,7 +938,7 @@ describe("review exit-code contract", () => {
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).coverage.files).toEqual([
       {
-        path: "image.dat",
+        path: "image.png",
         source: "untracked",
         status: "skipped",
         reason: "binary",
@@ -1021,13 +1010,22 @@ describe("codex-cli engine", () => {
    * prompt on stdin, records its argv, and writes the final message to the
    * file named by `--output-last-message`.
    */
-  const installFakeCodex = async (finalMessage: string): Promise<string> => {
+  const installFakeCodex = async (
+    finalMessage: string,
+    login = "Logged in using ChatGPT",
+  ): Promise<string> => {
     const bin = await makeTemporaryDirectory("reviewstuff-fake-codex-");
     await Bun.write(`${bin}/message.json`, finalMessage);
+    await Bun.write(`${bin}/login.txt`, login);
     await Bun.write(
       `${bin}/codex`,
       [
         "#!/bin/sh",
+        'if [ "${CODEX_API_KEY+x}${OPENAI_API_KEY+x}" != "" ]; then exit 42; fi',
+        'if [ "$1 $2" = "login status" ]; then',
+        `  cat "${bin}/login.txt" >&2`,
+        "  exit 0",
+        "fi",
         `printf '%s\\n' "$@" > "${bin}/argv.txt"`,
         `cat > "${bin}/stdin.txt"`,
         'out=""',
@@ -1046,6 +1044,23 @@ describe("codex-cli engine", () => {
   const withPath = (bin: string) => ({
     ...process.env,
     PATH: `${bin}:${process.env.PATH ?? ""}`,
+    CODEX_API_KEY: "ignored-codex-key",
+    OPENAI_API_KEY: "ignored-openai-key",
+  });
+
+  test("a saved API login stops before sending the diff to codex exec", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/cart.ts`, "export const total = 0;\n");
+    const bin = await installFakeCodex("", "Logged in using an API key: test-secret");
+    const result = await runCliProcess(
+      ["review", "--engine", "codex-cli", "--privacy", "cloud-allowed"],
+      { cwd, env: withPath(bin) },
+    );
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("codex login");
+    expect(result.stderr).not.toContain("test-secret");
+    expect(await Bun.file(`${bin}/stdin.txt`).exists()).toBe(false);
   });
 
   test("reviews through codex exec and anchors the quoted code", async () => {
@@ -1083,6 +1098,7 @@ describe("codex-cli engine", () => {
     ]);
     const argv = await Bun.file(`${bin}/argv.txt`).text();
     expect(argv).toContain("--disable\nshell_tool\n");
+    expect(argv).toContain('-c\nforced_login_method="chatgpt"\n');
     expect(argv).not.toContain("item.price");
     expect(await Bun.file(`${bin}/stdin.txt`).text()).toContain("total += item.price;");
   });
@@ -1104,6 +1120,32 @@ describe("codex-cli engine", () => {
 });
 
 describe("branch review with --base", () => {
+  test("uses the merge-base policy even if the branch changes it", async () => {
+    const cwd = await makeRepository();
+    await commitConfig(cwd, "review:\n  failOn: important\n");
+    await runGit(cwd, ["branch", "policy-base"]);
+    await commitConfig(cwd, "review: {}\n");
+    await Bun.write(`${cwd}/new.ts`, "// REVIEWSTUFF_FAKE_FINDING new\n");
+    const result = await runCliProcess(
+      ["review", "--engine", "fake", "--base", "policy-base"], { cwd },
+    );
+    expect(result.exitCode, result.stderr).toBe(1);
+  });
+
+  test("reports committed changes even when the net working diff is empty", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/tracked.ts`, "export const initial = false;\n");
+    await runGit(cwd, ["commit", "--quiet", "-am", "change initial"]);
+    await Bun.write(`${cwd}/tracked.ts`, "export const initial = true;\n");
+    const args = ["review", "--engine", "fake", "--base", "HEAD~1"];
+    const output = await runCliExpectingExit([...args, "--json"], 2, { cwd });
+    expect(JSON.parse(output)).toMatchObject({
+      verdict: "incomplete",
+      coverage: { complete: false, overlaidPaths: ["tracked.ts"], files: [] },
+    });
+    expect(await runCliExpectingExit(args, 2, { cwd })).toContain("committed change in tracked.ts");
+  });
+
   const commitAll = async (cwd: string, message: string) => {
     await runGit(cwd, ["add", "-A"]);
     await runGit(cwd, ["commit", "--quiet", "-m", message]);
@@ -1131,6 +1173,24 @@ describe("branch review with --base", () => {
     return cwd;
   };
 
+  test("a staged edit undone on disk leaves the committed version visible", async () => {
+    const cwd = await divergedRepository();
+    await Bun.write(`${cwd}/both.ts`, "export const step = 2;\n");
+    await runGit(cwd, ["add", "both.ts"]);
+    await Bun.write(`${cwd}/both.ts`, "export const step = 1;\n");
+    const output = await runCli(["review", "--engine", "fake", "--base", "main", "--json"], { cwd });
+    expect(JSON.parse(output).coverage.complete).toBe(true);
+  });
+
+  test("a local rename still overlaps the committed source path", async () => {
+    const cwd = await divergedRepository();
+    await runGit(cwd, ["mv", "both.ts", "renamed.ts"]);
+    const output = await runCliExpectingExit(
+      ["review", "--engine", "fake", "--base", "main", "--json"], 2, { cwd },
+    );
+    expect(JSON.parse(output).coverage.overlaidPaths).toEqual(["both.ts"]);
+  });
+
   test("reviews commits, uncommitted edits, and untracked files since the merge base", async () => {
     const cwd = await divergedRepository();
     // The same file changed in a commit and again in the working tree.
@@ -1138,7 +1198,7 @@ describe("branch review with --base", () => {
     await Bun.write(`${cwd}/untracked.ts`, "export const fresh = true;\n");
 
     const report = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--base", "main", "--json"], { cwd }),
+      await runCliExpectingExit(["review", "--engine", "fake", "--base", "main", "--json"], 2, { cwd }),
     ) as {
       scope: { kind: string; baseRef: string; mergeBase: string; head: string };
       coverage: { files: ReadonlyArray<{ path: string; source: string }> };
@@ -1151,6 +1211,7 @@ describe("branch review with --base", () => {
       mergeBase: await revParse(cwd, "main~1"),
       head: await revParse(cwd, "HEAD"),
     });
+    expect(report.coverage).toMatchObject({ complete: false, overlaidPaths: ["both.ts"] });
     // upstream.ts is only on main, so it is not part of this branch's changes,
     // and both.ts appears once even though a commit and the working tree changed it.
     expect(report.coverage.files.map(({ path, source }) => ({ path, source }))).toEqual([
