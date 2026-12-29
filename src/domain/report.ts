@@ -15,11 +15,6 @@ import {
   TruncatedFileCoverageSchema,
   UnsupportedDiffSkippedFileCoverageSchema,
 } from "./review-file";
-import {
-  type ReviewRedactionSummaryV1,
-  ReviewRedactionSummaryV1Schema,
-  validateReviewRedactionSummary,
-} from "./redaction";
 import { ReviewScopeSchema } from "./scope";
 import { ReviewAllowedPrivacyDecisionSchema } from "./privacy";
 import {
@@ -74,8 +69,8 @@ export const ReviewCountsSchema = Schema.Struct({
  * The machine contract an AI factory branches on. Adding an optional key does
  * not change `schemaVersion`; changing or removing a field does.
  */
-export const ReviewReportV9Schema = Schema.Struct({
-  schemaVersion: Schema.Literal(9),
+export const ReviewReportV10Schema = Schema.Struct({
+  schemaVersion: Schema.Literal(10),
   verdict: ReviewVerdictSchema,
   tier: ReviewTierSchema,
   /** Whether the result may be used as evidence that the work is done. */
@@ -90,21 +85,18 @@ export const ReviewReportV9Schema = Schema.Struct({
   privacy: ReviewAllowedPrivacyDecisionSchema,
   coverage: ReviewCoverageV4Schema,
   budget: ReviewBudgetEstimateV1Schema,
-  redaction: ReviewRedactionSummaryV1Schema,
 });
 
 export type ReviewVerdict = typeof ReviewVerdictSchema.Type;
 export type ReviewCounts = typeof ReviewCountsSchema.Type;
-export type ReviewReportV9 = typeof ReviewReportV9Schema.Type;
-export type ReviewReport = ReviewReportV9;
+export type ReviewReportV10 = typeof ReviewReportV10Schema.Type;
+export type ReviewReport = ReviewReportV10;
 
 export const isCoverageComplete = (
   files: ReadonlyArray<ReviewFileCoverage>,
   overlaidPaths: ReadonlyArray<string> | undefined,
-  redaction: ReviewRedactionSummaryV1,
 ): boolean =>
-  !files.some(isIncompleteFile) && !overlaidPaths?.length &&
-  !redaction.reasons.some(({ reason }) => reason === "private-key");
+  !files.some(isIncompleteFile) && !overlaidPaths?.length;
 
 export const countFindings = (
   findings: ReadonlyArray<ReviewFindingV2>,
@@ -143,9 +135,9 @@ const invalidReviewReport = (reason: string): never => {
   throw new Error(`Invalid review report: ${reason}`);
 };
 
-const validateReportContents = (report: ReviewReportV9): ReviewReportV9 => {
+const validateReportContents = (report: ReviewReportV10): ReviewReportV10 => {
   const coverageComplete = isCoverageComplete(
-    report.coverage.files, report.coverage.overlaidPaths, report.redaction,
+    report.coverage.files, report.coverage.overlaidPaths,
   );
   if (report.coverage.complete !== coverageComplete) {
     return invalidReviewReport("coverage completeness does not match file statuses");
@@ -233,20 +225,9 @@ const validateReportContents = (report: ReviewReportV9): ReviewReportV9 => {
   return report;
 };
 
-const validateRedactionSummary = (report: ReviewReportV9): ReviewReportV9 => {
-  validateReviewRedactionSummary(
-    report.redaction,
-    (reason) => invalidReviewReport(`redaction summary ${reason}`),
-  );
-
-  return report;
-};
-
-export const decodeReviewReportV9 = (input: unknown): ReviewReportV9 =>
-  validateRedactionSummary(
-    validateReportContents(
-      Schema.decodeUnknownSync(ReviewReportV9Schema)(input, {
-        onExcessProperty: "error",
-      }),
-    ),
+export const decodeReviewReportV10 = (input: unknown): ReviewReportV10 =>
+  validateReportContents(
+    Schema.decodeUnknownSync(ReviewReportV10Schema)(input, {
+      onExcessProperty: "error",
+    }),
   );

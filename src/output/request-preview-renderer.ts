@@ -18,6 +18,6 @@ export const renderTerminalRequestPreview = (
     "",
     renderReadableRequestJson(request),
     "",
-    "This is the exact redacted, budget-selected ReviewRequestV2 passed to the review engine.",
+    "This is the exact budget-selected ReviewRequestV2 passed to the review engine.",
     "Token counts are estimates; a provider adapter may wrap this request in a provider-specific envelope that is not shown here.",
   ].join("\n");

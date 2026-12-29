@@ -5,10 +5,10 @@ import type {
 } from "../../src/domain/finding";
 import {
   countFindings,
-  decodeReviewReportV9,
+  decodeReviewReportV10,
   deriveVerdict,
   isCoverageComplete,
-  type ReviewReportV9,
+  type ReviewReportV10,
 } from "../../src/domain/report";
 import {
   isIncompleteFile,
@@ -16,9 +16,9 @@ import {
 } from "../../src/domain/review-file";
 import { decideReviewExit } from "../../src/review/review-exit";
 
-const fixture = decodeReviewReportV9(
+const fixture = decodeReviewReportV10(
   await Bun.file(
-    new URL("../fixtures/reports/review-report-v9.json", import.meta.url),
+    new URL("../fixtures/reports/review-report-v10.json", import.meta.url),
   ).json(),
 );
 
@@ -49,14 +49,12 @@ const finding = (severity: FindingSeverity, index = 1): ReviewFindingV2 => ({
 const report = (
   files: ReadonlyArray<ReviewFileCoverage>,
   findings: ReadonlyArray<ReviewFindingV2> = [],
-): ReviewReportV9 => {
-  const redaction = { schemaVersion: 1, totalRedactions: 0, reasons: [] } as const;
-  const complete = isCoverageComplete(files, undefined, redaction);
+): ReviewReportV10 => {
+  const complete = isCoverageComplete(files, undefined);
 
-  return decodeReviewReportV9({
+  return decodeReviewReportV10({
     ...fixture,
     dropped: [],
-    redaction,
     verdict: deriveVerdict(complete, findings, []),
     counts: countFindings(findings),
     findings,
@@ -167,14 +165,6 @@ describe("review exit decision", () => {
 });
 
 describe("verdict", () => {
-  test("private key redaction prevents complete coverage even with every hunk selected", () => {
-    expect(isCoverageComplete([reviewed], undefined, {
-      schemaVersion: 1,
-      totalRedactions: 1,
-      reasons: [{ reason: "private-key", count: 1 }],
-    })).toBe(false);
-  });
-
   test("duplicate drops preserve the verdict but unresolved locations require review", () => {
     const item = { title: "Check the total", file: "cart.ts", detail: "Repeated quote" };
     expect(deriveVerdict(true, [], [{ ...item, reason: "duplicate" }])).toBe("no-issues");

@@ -24,10 +24,10 @@ import {
 } from "../domain/review-file";
 import {
   countFindings,
-  decodeReviewReportV9,
+  decodeReviewReportV10,
   deriveVerdict,
   isCoverageComplete,
-  type ReviewReportV9,
+  type ReviewReportV10,
 } from "../domain/report";
 import { type AnchoredFindings, anchorFindings } from "../review/finding-anchor";
 import type { ReviewScope, ReviewScopeSelection } from "../domain/scope";
@@ -53,11 +53,6 @@ import {
   type ReviewSelectionV1,
   selectReviewHunks,
 } from "../review/review-budget";
-import type { ReviewRedactionSummaryV1 } from "../domain/redaction";
-import {
-  redactReviewFileContents,
-  redactReviewRequestV2,
-} from "../review/review-redaction";
 import {
   buildReviewRequestV2,
   type ReviewRequestV2,
@@ -217,13 +212,12 @@ const buildReviewReport = (
   selection: ReviewSelectionV1,
   anchored: AnchoredFindings,
   privacy: ReviewAllowedPrivacyDecision,
-  redaction: ReviewRedactionSummaryV1,
-): ReviewReportV9 => {
+): ReviewReportV10 => {
   const coverageFiles = buildCoverageFiles(diff, selection);
-  const complete = isCoverageComplete(coverageFiles, diff.overlaidPaths, redaction);
+  const complete = isCoverageComplete(coverageFiles, diff.overlaidPaths);
 
-  return decodeReviewReportV9({
-    schemaVersion: 9,
+  return decodeReviewReportV10({
+    schemaVersion: 10,
     verdict: deriveVerdict(complete, anchored.findings, anchored.dropped),
     tier: "standard",
     final: true,
@@ -242,7 +236,6 @@ const buildReviewReport = (
       ...(diff.overlaidPaths && { overlaidPaths: diff.overlaidPaths }),
     },
     budget: selection.estimate,
-    redaction,
   });
 };
 
@@ -250,7 +243,6 @@ interface PreparedReviewRequest {
   readonly diff: GitDiff;
   readonly request: ReviewRequestV2;
   readonly selection: ReviewSelectionV1;
-  readonly redaction: ReviewRedactionSummaryV1;
 }
 
 interface ResolvedReview {
@@ -281,40 +273,21 @@ const prepareReviewRequest = (
   Effect.gen(function* () {
     const { scope } = resolved.range;
     const diff = yield* resolved.git.readDiff(resolved.repository, resolved.range);
-    // Redaction runs before selection so the budget measures the bytes that are
-    // actually sent, and so a secret in a dropped hunk never reaches the engine.
-    const reviewableFiles = redactReviewFileContents(
-      textFiles(diff).map(({ path, source, fileHeader, hunks }) => ({
-        path,
-        source,
-        fileHeader,
-        hunks: hunks.map(({ patch }) => ({ patch })),
-      })),
-    );
     const selection = selectReviewHunks({
-      files: reviewableFiles,
+      files: textFiles(diff),
       policy: effectiveBudgetPolicy(
         scope,
         resolved.config,
         resolved.engine.model,
       ),
     });
-    // The request tree pass stays the single outbound boundary: it also covers
-    // paths and the prompt envelope, which selection does not touch.
-    const { request, redaction } = redactReviewRequestV2(
-      buildReviewRequestV2({
-        repository: { scope },
-        config: { model: resolved.engine.model },
-        files: selection.files,
-      }),
-    );
+    const request = buildReviewRequestV2({
+      repository: { scope },
+      config: { model: resolved.engine.model },
+      files: selection.files,
+    });
 
-    return {
-      diff,
-      request,
-      selection,
-      redaction,
-    };
+    return { diff, request, selection };
   });
 
 const withResolvedReview = <Success, Error>(
@@ -397,7 +370,7 @@ export const previewReviewRequest = (
  * or without `--fail-on`.
  */
 export interface GatedReviewResult {
-  readonly report: ReviewReportV9;
+  readonly report: ReviewReportV10;
   readonly failOn?: ReviewFailOn;
   readonly decision: ReviewExitDecision;
 }
@@ -405,7 +378,7 @@ export interface GatedReviewResult {
 export const runReview = (
   input: RunReviewInput,
 ): Effect.Effect<
-  ReviewReportV9,
+  ReviewReportV10,
   RunReviewError,
   GitService | ConfigService | ReviewEngineRegistry
 > => runGatedReview(input).pipe(Effect.map(({ report }) => report));
@@ -428,7 +401,7 @@ export const runGatedReview = (
       );
       yield* requireCloudOutputReserve(resolved);
       const engine = yield* resolved.engine.acquire;
-      const { diff, request, selection, redaction } = yield* prepareReviewRequest(resolved);
+      const { diff, request, selection } = yield* prepareReviewRequest(resolved);
       const candidates = selection.files.length > 0
         ? yield* engine.review(request, {
           concurrency: resolved.config.concurrency,
@@ -438,14 +411,13 @@ export const runGatedReview = (
         })
         : [];
 
-      // Quotes are located in the exact redacted patches the engine saw.
+      // Quotes are located in the exact patches the engine saw.
       const report = buildReviewReport(
         resolved.range.scope,
         diff,
         selection,
         anchorFindings(candidates, request.context.files),
         privacy,
-        redaction,
       );
 
       const failOn = resolved.config.failOn;

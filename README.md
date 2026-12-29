@@ -12,7 +12,7 @@ If `codex login status` already reports a ChatGPT login, you can start here.
 reviewstuff review --engine codex-cli --privacy cloud-allowed
 ```
 
-Codex sends the selected, redacted changes to OpenAI. To inspect the request
+Codex sends the selected changes to OpenAI exactly as written. To inspect the request
 locally first, run `reviewstuff review --engine codex-cli --dry-run-request`.
 
 The compiled CLI skips automatic loading of the working directory's `.env`
@@ -60,12 +60,11 @@ Precedence is `CLI flags > repository configuration > built-in defaults`.
 enabled with `--privacy cloud-allowed` or `review.privacy: cloud-allowed`
 before any repository data can be sent to it.
 
-Before an engine receives a normalized review request, reviewstuff replaces
-recognized API-key formats, private-key blocks, and bounded high-entropy tokens
-with deterministic redaction markers. Redaction diagnostics contain only
-reason/count metadata. This is a best-effort safeguard for obvious secrets, not
-a guarantee that arbitrary sensitive data cannot leave the machine; review
-diffs and configuration before enabling a cloud transport.
+Reviewstuff does not detect or mask secrets. Everything in the review scope can
+be sent, including a secret in a tracked file. Untracked files that Git ignores
+are never in scope. Findings quote the reviewed code, so reports can contain the
+same content. Use `--dry-run-request` to check a request before enabling a cloud
+transport.
 
 ## Review scope
 
@@ -90,8 +89,8 @@ AI pipelines and CI can branch on `reviewstuff review` without parsing output:
 
 An incomplete review always exits 2. This includes budget or patch limits,
 unattributable diffs, skipped binaries outside the recognized image, font,
-audio and video extensions, private key redactions, and findings whose quotes
-cannot be located uniquely. Review any withheld content locally.
+audio and video extensions, and findings whose quotes cannot be located
+uniquely. Review any withheld content locally.
 
 For branch reviews, local edits to a path also changed in a branch commit can
 hide the committed version. The report lists these paths in
@@ -104,7 +103,7 @@ produces a preview.
 
 ## JSON report
 
-`review --json` prints one `ReviewReportV9` document. The fields a pipeline
+`review --json` prints one `ReviewReportV10` document. The fields a pipeline
 branches on are:
 
 - `verdict`: `no-issues`, `issues-found`, or `incomplete`. `incomplete` means the
@@ -132,7 +131,7 @@ a field does.
 Use `reviewstuff review --dry-run-request` to inspect the normalized request
 without invoking the selected engine. Add `--json`
 to emit only that `ReviewRequestV2` JSON document, which makes it suitable for
-machine inspection. The preview is the exact redacted, budget-selected request
+machine inspection. The preview is the exact budget-selected request
 passed to `ReviewEngine`; request-budget token counts are estimates, and a
 provider adapter may add a provider-specific envelope that is outside this
 normalized-request preview.

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { decodeReviewCandidateFinding } from "../../src/domain/finding";
-import { decodeReviewReportV9 } from "../../src/domain/report";
+import { decodeReviewReportV10 } from "../../src/domain/report";
 
 const readFixture = async (name: string): Promise<unknown> =>
   JSON.parse(
@@ -10,32 +10,21 @@ const readFixture = async (name: string): Promise<unknown> =>
   );
 
 const fixtureReport = async () =>
-  decodeReviewReportV9(await readFixture("review-report-v9.json"));
+  decodeReviewReportV10(await readFixture("review-report-v10.json"));
 
-test("current report fixture passes the strict v9 decode boundary", async () => {
-  const fixture = await readFixture("review-report-v9.json");
+test("current report fixture passes the strict v10 decode boundary", async () => {
+  const fixture = await readFixture("review-report-v10.json");
 
-  expect(JSON.stringify(decodeReviewReportV9(fixture))).toBe(
+  expect(JSON.stringify(decodeReviewReportV10(fixture))).toBe(
     JSON.stringify(fixture),
   );
 });
 
-test("v9 rejects a redaction summary that contradicts its reasons", async () => {
-  const report = await fixtureReport();
-
-  expect(() =>
-    decodeReviewReportV9({
-      ...report,
-      redaction: { ...report.redaction, totalRedactions: 99 },
-    })
-  ).toThrow("redaction summary total does not match reasons");
-});
-
-test("v9 rejects contradictory verdicts, counts, and identities", async () => {
+test("v10 rejects contradictory verdicts, counts, and identities", async () => {
   const report = await fixtureReport();
   const [first, second] = report.findings;
   if (first === undefined || second === undefined) {
-    throw new Error("Expected the v9 fixture to contain two findings");
+    throw new Error("Expected the v10 fixture to contain two findings");
   }
 
   const invalidReports: ReadonlyArray<unknown> = [
@@ -53,25 +42,26 @@ test("v9 rejects contradictory verdicts, counts, and identities", async () => {
   ];
 
   for (const invalidReport of invalidReports) {
-    expect(() => decodeReviewReportV9(invalidReport)).toThrow(
+    expect(() => decodeReviewReportV10(invalidReport)).toThrow(
       "Invalid review report",
     );
   }
 });
 
-test("v9 rejects removed and unknown fields", async () => {
+test("v10 rejects removed and unknown fields", async () => {
   const report = await fixtureReport();
 
   for (const extra of [
     { workload: "standard" },
     { privacyEvidence: "recorded" },
     { summary: {} },
+    { redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] } },
   ]) {
-    expect(() => decodeReviewReportV9({ ...report, ...extra })).toThrow();
+    expect(() => decodeReviewReportV10({ ...report, ...extra })).toThrow();
   }
-  expect(() => decodeReviewReportV9({ ...report, tier: "thorough" })).toThrow();
+  expect(() => decodeReviewReportV10({ ...report, tier: "thorough" })).toThrow();
   expect(() =>
-    decodeReviewReportV9({
+    decodeReviewReportV10({
       ...report,
       privacy: { ...report.privacy, decision: "refused" },
     })
@@ -81,8 +71,8 @@ test("v9 rejects removed and unknown fields", async () => {
 test("other report versions are refused instead of guessed", async () => {
   const report = await fixtureReport();
 
-  for (const schemaVersion of [8, 10]) {
-    expect(() => decodeReviewReportV9({ ...report, schemaVersion })).toThrow();
+  for (const schemaVersion of [9, 11]) {
+    expect(() => decodeReviewReportV10({ ...report, schemaVersion })).toThrow();
   }
 });
 

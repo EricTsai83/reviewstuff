@@ -4,7 +4,7 @@
 
 **Depends on:** 061。 **Milestone:** M2 Eval 地基。 **Learning:** 評測一個不確定的元件。
 
-**問題：** 目前所有測試只驗證 pipeline 正確（diff、budget、redaction、schema），沒有任何機制回答「findings 準不準」。
+**問題：** 目前所有測試只驗證 pipeline 正確（diff、budget、schema），沒有任何機制回答「findings 準不準」。
 M3「Review 核心 v2」之後的每個改動（prompt、context、分組、模型）都需要數字證明有改善。依藍圖 §5.8「Eval」，
 先做 reviewstuff 開發用的內部 harness，設計成之後可以直接開放成 `reviewstuff eval`。
 

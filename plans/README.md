@@ -41,7 +41,7 @@ service skeleton、flag 或空目錄。
 
 「不建立後續 plan 的 schema」有一個刻意例外：當同一個 machine-owned contract 會被連續數個 plan
 各改一次時，第一個 plan 必須一次定義完整的 contract，後續 plan 只填入行為。目前適用的是已實作的
-`ReviewReportV9` 與 `ReviewFindingV2`（`src/domain/report.ts`、`src/domain/finding.ts`；涵蓋 059–061 用到的 `round`、`roundLimitReached`、`status`、
+`ReviewReportV10` 與 `ReviewFindingV2`（`src/domain/report.ts`、`src/domain/finding.ts`；涵蓋 059–061 用到的 `round`、`roundLimitReached`、`status`、
 `counts.dismissed`）。這不允許建立 flag、service skeleton 或空目錄。
 
 ## 技術與驗證基線
@@ -52,7 +52,7 @@ service skeleton、flag 或空目錄。
 - TypeScript strict mode；不得使用 `any`，除非 plan 明確說明無法避免的 interop boundary。
 - 一般驗收至少執行 `bun run typecheck` 與 `bun test`。`bun run test` 目前包含 build；只有獲得
   build 授權時才執行。需要 compiled binary 的 plan 必須另列 binary smoke。
-- 不把 credentials、provider payload、未 redacted 的本機狀態或使用者 source 上傳為 CI artifact。
+- 不把 credentials、provider payload、本機狀態或使用者 source 上傳為 CI artifact。
 - Machine-owned schema（report、request、coverage、selection）的版本政策：
   - **改變或移除既有欄位才 bump `schemaVersion`；新增 optional key 不 bump。** 沒有任何 report 由 tagged release
     發布前，只維護 current fixture 與 decoder，不寫 migration。
@@ -66,15 +66,15 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 
 | Status | Order | Plan | Milestone |
 | --- | ---: | --- | --- |
+| [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 排除規則 |
+| [ ] TODO | 024 | [Exclude Review Paths In Config](./024-exclude-review-paths-in-config.md) | M6 排除規則 |
 | [ ] TODO | 059 | [Keep Review Rounds Across Runs](./059-keep-review-rounds-across-runs.md) | M1 本機迴圈 |
 | [ ] TODO | 060 | [Dismiss A Finding With A Reason](./060-dismiss-a-finding-with-a-reason.md) | M1 本機迴圈 |
 | [ ] TODO | 061 | [Ship The Review Loop Skill](./061-ship-the-review-loop-skill.md) | M1 本機迴圈 |
 | [ ] TODO | 056 | [Measure Review Quality With A Labeled Eval Set](./056-measure-review-quality-with-a-labeled-eval-set.md) | M2 Eval 地基 |
 | [ ] TODO | 054 | [Add A Local OpenAI-compatible Engine](./054-add-a-local-openai-compatible-engine.md) | M5 模型中立 |
 | [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | M5 模型中立 |
-| [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 排除規則 |
-| [ ] TODO | 024 | [Exclude Review Paths In Config](./024-exclude-review-paths-in-config.md) | M6 排除規則 |
-| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 `ReviewReportV9` 改寫） |
+| [ ] TODO | 038 | [Polish The Human Review Report](./038-polish-the-human-review-report.md) | M8 上手與文件（開始前依 `ReviewReportV10` 改寫） |
 | [ ] TODO | 039 | [Establish The Pull-request CI Gate](./039-establish-the-pull-request-ci-gate.md) | M8 上手與文件 |
 | [ ] TODO | 045 | [Document The Privacy And Security Contract](./045-document-the-privacy-and-security-contract.md) | M8 上手與文件 |
 | [ ] TODO | 046 | [Document Installation And First Review](./046-document-installation-and-first-review.md) | M8 上手與文件 |
@@ -83,7 +83,7 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 刪除檔案與索引列，不保留 `DONE` 狀態。
 
 **還沒有 plan 的 milestone。** M3、M4、M7、M9 還沒有 plan 檔，寫好後依下表的 milestone 順序插入索引：M3、M4 接在 056
-之後、054 之前；M7 接在 024 之後；M9 放在最後。M5 的「Verify 用不同模型家族」與 M8 的 `init`、CI 範例也還沒有 plan。
+之後、054 之前；M7 接在 055 之後、038 之前；M9 放在最後。M5 的「Verify 用不同模型家族」與 M8 的 `init`、CI 範例也還沒有 plan。
 發布與打包（release artifact、簽章／notarize、Homebrew、npm）等 M8 完成後再規劃。
 
 **刻意不做的 plan（2026-11-30 刪除）：** `--from` 精確 commit 範圍、組合 committed 與 uncommitted scope（已由 `--base` 涵蓋）、

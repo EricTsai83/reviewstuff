@@ -96,7 +96,7 @@ describe("reviewstuff binary", () => {
     expect(
       JSON.parse(await runCli(["review", "--engine", "fake", "--json"], { cwd })),
     ).toMatchObject({
-      schemaVersion: 9,
+      schemaVersion: 10,
       verdict: "no-issues",
       counts: { important: 0, nit: 0, preExisting: 0, dismissed: 0 },
       scope: { kind: "uncommitted" },
@@ -158,7 +158,7 @@ describe("reviewstuff binary", () => {
       budget: { maxTokens: number; outputReserveTokens: number };
     };
 
-    expect(report.schemaVersion).toBe(9);
+    expect(report.schemaVersion).toBe(10);
     expect(report.budget).toMatchObject({
       maxTokens: 128_000,
       outputReserveTokens: 16_384,
@@ -254,46 +254,6 @@ describe("reviewstuff binary", () => {
       "tracked.ts",
       "untracked.ts",
     ]);
-  });
-
-  test("review reports what the sanitization boundary removed", async () => {
-    const cwd = await makeRepository();
-    await Bun.write(
-      `${cwd}/credentials.ts`,
-      [
-        "// REVIEWSTUFF_FAKE_FINDING credentials",
-        'export const apiKey = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";',
-        'export const pem = "-----BEGIN PRIVATE KEY-----";',
-        "",
-      ].join("\n"),
-    );
-
-    const terminal = await runCliExpectingExit(["review", "--engine", "fake"], 2, { cwd });
-    const report = JSON.parse(
-      await runCliExpectingExit(["review", "--engine", "fake", "--json"], 2, { cwd }),
-    ) as {
-      redaction: {
-        schemaVersion: number;
-        totalRedactions: number;
-        reasons: ReadonlyArray<{ reason: string; count: number }>;
-      };
-    };
-    const request = JSON.parse(
-      await runCli(["review", "--engine", "fake", "--dry-run-request", "--json"], { cwd }),
-    ) as { context: { files: ReadonlyArray<{ patch: string }> } };
-
-    expect(report.redaction.reasons).toEqual([
-      { reason: "api-key", count: 1 },
-      { reason: "private-key", count: 1 },
-    ]);
-    expect(report.redaction.totalRedactions).toBe(2);
-    expect(terminal).toContain(
-      "Redacted 2 secret(s) before sending: api-key 1, private-key 1.",
-    );
-    const patch = request.context.files[0]?.patch ?? "";
-    expect(patch).not.toContain("sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2");
-    expect(patch).toContain("[REDACTED:api-key]");
-    expect(patch).toContain("[REDACTED:private-key]");
   });
 
   test("a zero output reserve fails pointing at the config key", async () => {
@@ -518,11 +478,10 @@ describe("reviewstuff binary", () => {
 });
 
 describe("request preview", () => {
-  test("--dry-run-request --json emits one redacted request and writes nothing", async () => {
+  test("--dry-run-request --json emits one request and writes nothing", async () => {
     const repository = await makeRepository();
-    const apiKey = "sk-proj-C1l2I3p4R5e6V7i8E9w0A1b2";
     const sourcePath = `${repository}/preview.ts`;
-    const source = `export const token = "${apiKey}";\n`;
+    const source = 'export const token = "sk-proj-C1l2I3p4R5e6V7i8E9w0A1b2";\n';
     await Bun.write(sourcePath, source);
     const entriesBefore = await listRepositoryEntries(repository);
 
@@ -543,8 +502,7 @@ describe("request preview", () => {
     expect(request.context.files.map((file) => file.path)).toEqual([
       "preview.ts",
     ]);
-    expect(request.context.files[0]?.patch).toContain("[REDACTED:api-key]");
-    expect(result.stdout).not.toContain(apiKey);
+    expect(request.context.files[0]?.patch).toContain(source);
     expect(await listRepositoryEntries(repository)).toEqual(entriesBefore);
     expect(await Bun.file(sourcePath).text()).toBe(source);
   });
@@ -982,7 +940,7 @@ describe("review exit-code contract", () => {
 describe("report contract", () => {
   // Changing this file means changing the machine contract AI factories parse.
   // Update it only together with the schema version policy in plans/README.md.
-  test("--json output matches the golden v9 report", async () => {
+  test("--json output matches the golden v10 report", async () => {
     const cwd = await makeRepository();
     await Bun.write(
       `${cwd}/cart.ts`,
@@ -997,7 +955,7 @@ describe("report contract", () => {
 
     const stdout = await runCli(["review", "--engine", "fake", "--json"], { cwd });
     const golden = await Bun.file(
-      `${import.meta.dir}/../fixtures/reports/review-report-v9-golden.json`,
+      `${import.meta.dir}/../fixtures/reports/review-report-v10-golden.json`,
     ).text();
 
     expect(stdout).toBe(golden);
