@@ -221,6 +221,8 @@ describe("GitService orchestration", () => {
       GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
       GIT_CEILING_DIRECTORIES: undefined,
       GIT_NAMESPACE: undefined,
+      GIT_CONFIG_COUNT: undefined,
+      GIT_CONFIG_PARAMETERS: undefined,
     });
     expect(fixture.requests[0]?.args).toEqual([
       ...gitCommandArguments,
