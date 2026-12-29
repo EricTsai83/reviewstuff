@@ -51,8 +51,9 @@ const registryWithEngine = (
 const fakeReviewEngineRegistry = registryWithEngine(fakeReviewEngine);
 const services = Layer.merge(config, fakeReviewEngineRegistry);
 const resolveScope: GitService["Service"]["resolveScope"] = (_repository, selection) =>
-  Effect.succeed(
-    selection.kind === "uncommitted"
+  Effect.succeed({
+    baseline: "a".repeat(40),
+    scope: selection.kind === "uncommitted"
       ? { kind: "uncommitted" }
       : {
         kind: "branch",
@@ -60,7 +61,7 @@ const resolveScope: GitService["Service"]["resolveScope"] = (_repository, select
         mergeBase: "a".repeat(40),
         head: "b".repeat(40),
       },
-  );
+  });
 const makeGit = (
   service: Pick<GitService["Service"], "readDiff">,
 ) =>
@@ -689,7 +690,7 @@ test("a skipped binary file keeps the coverage complete", async () => {
               ),
               {
                 kind: "binary" as const,
-                path: "assets/image.dat",
+                path: "assets/image.png",
                 source: "untracked" as const,
                 status: "A" as const,
               },
@@ -707,7 +708,7 @@ test("a skipped binary file keeps the coverage complete", async () => {
     complete: true,
     files: [
       {
-        path: "assets/image.dat",
+        path: "assets/image.png",
         source: "untracked",
         reason: "binary",
         status: "skipped",

@@ -35,7 +35,7 @@ describe("renderReviewError", () => {
         path: "/repo/.reviewstuff.yaml",
         cause: undefined,
       }),
-      "Unable to read config file /repo/.reviewstuff.yaml.",
+      "Unable to read config file /repo/.reviewstuff.yaml. Check that the baseline contains a regular UTF-8 file.",
     ],
     [
       new ConfigFileParseError({
@@ -83,7 +83,7 @@ describe("renderReviewError", () => {
         mode: "local-only",
         transport: "cloud",
       }),
-      "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml after confirming repository data may be sent to the configured provider.",
+      "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml at HEAD (the merge base for --base) after confirming repository data may be sent to the configured provider.",
     ],
   ])("renders config failures without causes or stack traces", (error, message) => {
     expect(renderReviewError(error)).toBe(message);

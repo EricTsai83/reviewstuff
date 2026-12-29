@@ -1,10 +1,6 @@
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import type { ReviewFailOn } from "../domain/gate";
@@ -84,7 +80,8 @@ export class ConfigService extends Context.Service<
   {
     readonly load: (
       repository: RepositoryContext,
-      overrides?: ReviewConfigOverrides,
+      overrides: ReviewConfigOverrides,
+      baseline: string | undefined,
     ) => Effect.Effect<ResolvedReviewConfig, ConfigError>;
   }
 >()("reviewstuff/ConfigService") {}
@@ -252,54 +249,32 @@ const decodeConfigContents = (
     ),
   );
 
-const loadConfig = (
-  fileSystem: FileSystem.FileSystem,
-  configPath: string,
-): Effect.Effect<Option.Option<ReviewstuffConfig>, ConfigError> =>
-  fileSystem.readFileString(configPath).pipe(
-    Effect.map(Option.some),
-    Effect.catchTags({
-      PlatformError: (cause) => {
-        if (cause.reason._tag === "NotFound") {
-          return Effect.succeed(Option.none<string>());
-        }
-
-        return Effect.fail(
-          new ConfigFileReadError({ path: configPath, cause }),
+export const make = (
+  read: (
+    repository: RepositoryContext,
+    baseline: string,
+    path: string,
+  ) => Effect.Effect<string | undefined, unknown>,
+): ConfigService["Service"] =>
+  ConfigService.of({
+    load: (repository, overrides, baseline) =>
+      Effect.gen(function* () {
+        if (baseline === undefined) return resolveReviewConfig(undefined, overrides);
+        const path = [baseline, reviewConfigFileName].join(":");
+        const contents = yield* read(repository, baseline, reviewConfigFileName).pipe(
+          Effect.mapError((cause) => new ConfigFileReadError({ path, cause })),
         );
-      },
-    }),
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.succeed(Option.none<ReviewstuffConfig>()),
-        onSome: (contents) =>
-          decodeConfigContents(contents, configPath).pipe(
-            Effect.map(Option.some),
-          ),
+        const config = contents === undefined
+          ? undefined
+          : yield* decodeConfigContents(contents, path);
+        if (config?.review?.engine === "fake") {
+          return yield* new ConfigFileSchemaError({
+            path,
+            fieldPath: ["review", "engine"],
+            constraint: "Remove engine: fake from the baseline config. For --base, update the base branch and merge or rebase it first. Select fake only with --engine fake.",
+            cause: undefined,
+          });
+        }
+        return resolveReviewConfig(config, overrides);
       }),
-    ),
-  );
-
-export const make = Effect.gen(function* () {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  return ConfigService.of({
-    load: (repository, overrides) =>
-      loadConfig(
-        fileSystem,
-        path.join(repository.root, reviewConfigFileName),
-      ).pipe(
-        Effect.map((config) =>
-          resolveReviewConfig(Option.getOrUndefined(config), overrides)
-        ),
-      ),
   });
-});
-
-export const layer: Layer.Layer<
-  ConfigService,
-  never,
-  FileSystem.FileSystem | Path.Path
-> =
-  Layer.effect(ConfigService, make);

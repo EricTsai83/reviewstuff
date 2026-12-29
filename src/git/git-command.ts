@@ -87,6 +87,7 @@ export interface GitCommandOptions {
   readonly maxOutputBytes: number;
   readonly workingDirectory?: string;
   readonly timeoutMilliseconds?: number;
+  readonly strictUtf8Stdout?: boolean;
 }
 
 /** Options for callers that use the metadata cap `requireGitSuccess` applies. */
@@ -111,12 +112,14 @@ export const executeGit = (
     maxOutputBytes,
     workingDirectory,
     timeoutMilliseconds = gitCommandTimeoutMilliseconds,
+    strictUtf8Stdout = false,
   }: GitCommandOptions,
 ) =>
   runner
     .run({
       program: "git",
       args: [...gitCommandArguments, ...args],
+      strictUtf8Stdout,
       ...(workingDirectory === undefined ? {} : { workingDirectory }),
       environment: gitCommandEnvironment,
       timeout: timeoutMilliseconds,

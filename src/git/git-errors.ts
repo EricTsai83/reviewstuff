@@ -3,7 +3,7 @@ import * as Match from "effect/Match";
 import type { ReviewFileSource } from "../domain/review-file";
 import * as CommandRunner from "../platform/command-runner";
 
-export type GitProcessPhase = "stdout" | "stderr" | "exit-code";
+export type GitProcessPhase = "stdout" | "stderr" | "exit-code" | "decode-stdout";
 
 export class GitNotRepositoryError extends Data.TaggedError(
   "GitNotRepositoryError",

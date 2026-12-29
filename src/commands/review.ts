@@ -103,10 +103,10 @@ const renderTerminalExitDecision = (
   failOn: string | undefined,
 ): ReadonlyArray<string> => {
   switch (decision.reason) {
-    case "incomplete-coverage":
+    case "incomplete-review":
       return [
         "",
-        `Result: no trustworthy conclusion. ${decision.unreviewedFiles} changed file(s) were not fully reviewed because of resource limits (exit code 2).`,
+        `Result: no trustworthy conclusion. Review incomplete (exit code 2).`,
       ];
     case "gated-findings":
       return [

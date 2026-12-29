@@ -1,9 +1,5 @@
-import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import * as PlatformError from "effect/PlatformError";
 import {
   ConfigFileParseError,
   ConfigFileReadError,
@@ -13,37 +9,12 @@ import {
 } from "../../src/config/config-service";
 import { defaultRequestBudget } from "../../src/domain/request-budget";
 
-const pathService = Path.Path.pipe(
-  Effect.provide(BunServices.layer),
-  Effect.runSync,
-);
-const repository = { root: "/repo" };
-const configPath = "/repo/.reviewstuff.yaml";
+const configPath = "HEAD:.reviewstuff.yaml";
 
 const loadConfigWith = (
-  readFileString: FileSystem.FileSystem["readFileString"],
-) =>
-  Effect.gen(function* () {
-    const configService = yield* make.pipe(
-      Effect.provideService(
-        FileSystem.FileSystem,
-        FileSystem.makeNoop({ readFileString }),
-      ),
-      Effect.provideService(Path.Path, pathService),
-    );
-
-    return yield* configService.load(repository);
-  });
-
-const fileSystemError = (
-  tag: PlatformError.SystemErrorTag,
-): PlatformError.PlatformError =>
-  PlatformError.systemError({
-    _tag: tag,
-    module: "FileSystem",
-    method: "readFileString",
-    pathOrDescriptor: configPath,
-  });
+  read: (path: string) => Effect.Effect<string | undefined, unknown>,
+) => make((_repo, baseline, path) => read([baseline, path].join(":")))
+  .load({ root: "/repo" }, {}, "HEAD");
 
 describe("review config loading", () => {
   test("reads .reviewstuff.yaml from the selected repository root", async () => {
@@ -77,7 +48,7 @@ describe("review config loading", () => {
 
   test("uses defaults when the config file does not exist", async () => {
     const config = await loadConfigWith(() =>
-      Effect.fail(fileSystemError("NotFound"))
+      Effect.succeed(undefined)
     ).pipe(Effect.runPromise);
 
     expect(config).toEqual({
@@ -93,9 +64,9 @@ describe("review config loading", () => {
       Effect.succeed(`
 review:
   privacy: cloud-allowed
-  engine: fake
-  provider: fake
-  model: fake-reviewer-v1
+  engine: codex-cli
+  provider: openai
+  model: default
   timeoutMs: 45000
   concurrency: 3
   requestBudget:
@@ -107,9 +78,9 @@ review:
 
     expect(config).toEqual({
       privacy: "cloud-allowed",
-      engine: "fake",
-      provider: "fake",
-      model: "fake-reviewer-v1",
+      engine: "codex-cli",
+      provider: "openai",
+      model: "default",
       timeoutMs: 45_000,
       concurrency: 3,
       requestBudget: {
@@ -121,7 +92,7 @@ review:
   });
 
   test("maps config file read failures precisely", async () => {
-    const cause = fileSystemError("PermissionDenied");
+    const cause = new Error("read failed");
     const error = await loadConfigWith(() => Effect.fail(cause)).pipe(
       Effect.flip,
       Effect.runPromise,

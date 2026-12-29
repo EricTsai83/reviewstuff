@@ -95,18 +95,9 @@ export const compareReviewFileIdentity = (
     ? 1
     : 0;
 
-/**
- * A file left out because of a resource limit makes the conclusion
- * untrustworthy. A binary file is a policy exclusion: it was never meant to be
- * reviewed, so it does not.
- */
-export const isResourceSkip = (file: ReviewFileCoverage): boolean => {
-  switch (file.status) {
-    case "reviewed":
-      return false;
-    case "truncated":
-      return true;
-    case "skipped":
-      return file.reason !== "binary";
-  }
-};
+/** Only known binary media are intentionally outside the text review. */
+const binaryAsset = /\.(?:avif|bmp|gif|heic|ico|jpe?g|png|tiff?|webp|eot|woff2?|ttf|otf|mov|mp3|mp4|ogg|wav|webm)$/iu;
+
+export const isIncompleteFile = (file: ReviewFileCoverage): boolean =>
+  file.status === "truncated" ||
+  (file.status === "skipped" && (file.reason !== "binary" || !binaryAsset.test(file.path)));

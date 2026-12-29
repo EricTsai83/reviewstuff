@@ -29,7 +29,7 @@ webhook receivers, queue consumers, scheduled jobs, or exposed agent tools.
 ## Threat model
 
 - Repository contributors control reviewed paths, patch contents and potentially
-  the root `.reviewstuff.yaml` configuration consumed by the reviewing process.
+  changes to `.reviewstuff.yaml`. The active configuration comes from the baseline.
 - Git and Codex are subprocess boundaries operating under the local account.
   `CommandRunner` handles their arguments, output limits, timeouts and cleanup.
 - Cloud reviews transmit selected repository data to an external provider.
@@ -60,5 +60,4 @@ webhook receivers, queue consumers, scheduled jobs, or exposed agent tools.
   It still constructs the redacted, budget-selected request locally.
 - `findingFingerprint` uses a non-cryptographic hash for finding identity and
   deduplication. It does not authenticate data or authorize operations.
-- Binary exclusions preserve complete coverage by design. Oversized,
-  unsupported and budget-truncated changes produce incomplete coverage.
+- Only recognized binary media exclusions preserve complete coverage.

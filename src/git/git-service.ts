@@ -61,6 +61,12 @@ export {
   GitWorkingTreeUnavailableError,
 } from "./git-errors";
 
+/** Pin one baseline for both policy and patches. An unborn branch has none. */
+export interface ReviewRange {
+  readonly scope: ReviewScope;
+  readonly baseline: string | undefined;
+}
+
 export class GitService extends Context.Service<
   GitService,
   {
@@ -77,14 +83,14 @@ export class GitService extends Context.Service<
     readonly resolveScope: (
       repository: RepositoryContext,
       selection: ReviewScopeSelection,
-    ) => Effect.Effect<ReviewScope, GitError>;
+    ) => Effect.Effect<ReviewRange, GitError>;
     /**
      * Collects normalized metadata for every selected file and complete text
      * hunks when the file is not binary.
      */
     readonly readDiff: (
       repository: RepositoryContext,
-      scope: ReviewScope,
+      range: ReviewRange,
     ) => Effect.Effect<GitDiff, GitError>;
   }
 >()("reviewstuff/GitService") {}
@@ -92,6 +98,7 @@ export class GitService extends Context.Service<
 const diffSourceCollectionConcurrency = 2;
 const trackedChangeListingArguments = [
   "--find-copies-harder",
+  "--ignore-submodules=untracked",
   "--name-status",
   "-z",
   "--diff-filter=ACDMRTUX",
@@ -169,6 +176,7 @@ const resolveRepositoryRoot = (
     runner,
     "resolve repository root",
     inRepository(candidatePath, ["rev-parse", "--show-toplevel"]),
+    { strictUtf8Stdout: true },
   ).pipe(
     Effect.flatMap((output) => {
       // Only the terminating newline is removed: a repository path may itself
@@ -243,6 +251,7 @@ const listTrackedChanges = (
     ],
     {
       workingDirectory: repositoryRoot,
+      strictUtf8Stdout: true,
       timeoutMilliseconds: gitDiffTimeoutMilliseconds,
     },
   ).pipe(
@@ -271,6 +280,7 @@ const listWorkingTreeChanges = (
     ],
     {
       workingDirectory: repositoryRoot,
+      strictUtf8Stdout: true,
       timeoutMilliseconds: gitDiffTimeoutMilliseconds,
     },
   ).pipe(
@@ -294,6 +304,7 @@ const listUntrackedFiles = (
     ["ls-files", "--others", "--exclude-standard", "-z", "--"],
     {
       workingDirectory: repositoryRoot,
+      strictUtf8Stdout: true,
       // Listing untracked files walks the whole working tree, so it needs the
       // same larger budget as the whole-tree diff scans.
       timeoutMilliseconds: gitDiffTimeoutMilliseconds,
@@ -320,36 +331,36 @@ const ensureNoUnmergedChanges = (
     : Effect.fail(new GitUnmergedPathsError({ paths: conflictingPaths }));
 };
 
-const resolveReviewBase = Effect.fn("GitService.resolveReviewBase")(
-  function* (
-    runner: CommandRunner.Service,
-    repositoryRoot: string,
-  ): Effect.fn.Return<string, GitError> {
-    const operation = "resolve review base";
-    const headCommitVerification = yield* executeGit(
-      runner,
-      operation,
-      ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-      {
-        maxOutputBytes: gitObjectMetadataMaxOutputBytes,
-        workingDirectory: repositoryRoot,
-      },
-    );
+const listChangedPaths = (
+  runner: CommandRunner.Service,
+  workingDirectory: string,
+  revisions: ReadonlyArray<string>,
+) => {
+  const operation = "list changed paths";
+  return requireGitSuccess(
+    runner, operation,
+    ["diff", "--ignore-submodules=untracked", "--no-renames", "--name-only", "-z", ...revisions, "--"],
+    { workingDirectory, strictUtf8Stdout: true, timeoutMilliseconds: gitDiffTimeoutMilliseconds },
+  ).pipe(Effect.flatMap((output) => parseNulSeparatedPaths(output, operation)));
+};
 
-    if (headCommitVerification.exitCode === 0) {
-      return "HEAD";
-    }
-    if (headCommitVerification.exitCode !== 1) {
-      return yield* makeGitCommandError(operation, headCommitVerification);
-    }
+// The working copy can hide a committed change even when the net diff is empty.
+// Compare final paths to HEAD so staged edits that were undone on disk do not count.
+const findOverlaidPaths = Effect.fn("GitService.findOverlaidPaths")(function* (
+  runner: CommandRunner.Service,
+  root: string,
+  scope: ReviewScope,
+  untracked: ReadonlyArray<string>,
+): Effect.fn.Return<ReadonlyArray<string>, GitError> {
+  if (scope.kind !== "branch" || scope.mergeBase === scope.head) return [];
 
-    // An initial repository has no HEAD commit, so its tracked files are
-    // compared against the repository-format-specific empty tree.
-    return yield* resolveEmptyTreeObjectId(runner, repositoryRoot);
-  },
-);
+  const local = yield* listChangedPaths(runner, root, [scope.head]);
+  if (local.length === 0 && untracked.length === 0) return [];
 
-const listingConcurrency = 2;
+  const committed = yield* listChangedPaths(runner, root, [scope.mergeBase, scope.head]);
+  const changed = new Set([...untracked, ...local]);
+  return committed.filter((path) => changed.has(path));
+});
 
 const collectWorkingTreeDiff = Effect.fn(
   "GitService.collectWorkingTreeDiff",
@@ -357,7 +368,7 @@ const collectWorkingTreeDiff = Effect.fn(
   runner: CommandRunner.Service,
   repositoryRoot: string,
   stagedChanges: ReadonlyArray<GitChange>,
-  reviewBaseEffect: Effect.Effect<string, GitError>,
+  range: ReviewRange,
 ): Effect.fn.Return<GitDiff, GitError> {
   const unstagedChanges = yield* listTrackedChanges(
     runner,
@@ -368,12 +379,10 @@ const collectWorkingTreeDiff = Effect.fn(
   // Conflicts are checked before any further Git work is started.
   yield* ensureNoUnmergedChanges(trackedChanges);
 
-  const [untrackedFiles, reviewBase] = yield* Effect.all(
-    [
-      listUntrackedFiles(runner, repositoryRoot),
-      reviewBaseEffect,
-    ],
-    { concurrency: listingConcurrency },
+  const reviewBase = range.baseline ?? (yield* resolveEmptyTreeObjectId(runner, repositoryRoot));
+  const untrackedFiles = yield* listUntrackedFiles(runner, repositoryRoot);
+  const overlaidPaths = yield* findOverlaidPaths(
+    runner, repositoryRoot, range.scope, untrackedFiles,
   );
   const workingTreeChanges = yield* listWorkingTreeChanges(
     runner,
@@ -414,6 +423,7 @@ const collectWorkingTreeDiff = Effect.fn(
 
   return {
     files: [...trackedDiff.files, ...untrackedDiff.files],
+    ...(overlaidPaths.length > 0 && { overlaidPaths }),
   };
 });
 
@@ -451,13 +461,37 @@ const verifyCommit = (
     }),
   );
 
+/** Read a regular file from the old side of the review, without checking it out. */
+export const readBaselineFile = Effect.fn("GitService.readBaselineFile")(function* (
+  runner: CommandRunner.Service,
+  repository: RepositoryContext,
+  commit: string,
+  path: string,
+) {
+  const workingDirectory = repository.root;
+  const operation = "read baseline file";
+  const entry = yield* requireGitSuccess(
+    runner, operation, ["ls-tree", "-z", commit, "--", path], { workingDirectory },
+  );
+  if (entry === "") return undefined;
+
+  const id = /^100(?:644|755) blob ([0-9a-f]+)\t/u.exec(entry)?.[1];
+  if (id === undefined || parseGitObjectId(id) === undefined) {
+    return yield* new GitInvalidOutputError({ operation, outputBytes: Buffer.byteLength(entry) });
+  }
+  return yield* requireGitSuccess(
+    runner, operation, ["cat-file", "blob", id], { workingDirectory, strictUtf8Stdout: true },
+  );
+});
+
 const resolveScope = Effect.fn("GitService.resolveScope")(function* (
   runner: CommandRunner.Service,
   repository: RepositoryContext,
   selection: ReviewScopeSelection,
-): Effect.fn.Return<ReviewScope, GitError> {
+): Effect.fn.Return<ReviewRange, GitError> {
   if (selection.kind === "uncommitted") {
-    return { kind: "uncommitted" };
+    const baseline = yield* verifyCommit(runner, repository.root, "resolve HEAD", "HEAD");
+    return { scope: selection, baseline };
   }
 
   const repositoryRoot = repository.root;
@@ -498,13 +532,16 @@ const resolveScope = Effect.fn("GitService.resolveScope")(function* (
     });
   }
 
-  return { kind: "branch", baseRef: ref, mergeBase, head };
+  return {
+    scope: { kind: "branch", baseRef: ref, mergeBase, head },
+    baseline: mergeBase,
+  };
 });
 
 const readDiff = Effect.fn("GitService.readDiff")(function* (
   runner: CommandRunner.Service,
   repository: RepositoryContext,
-  scope: ReviewScope,
+  range: ReviewRange,
 ): Effect.fn.Return<GitDiff, GitError> {
   const repositoryRoot = repository.root;
   // Staged changes are listed only to detect unresolved conflicts.
@@ -518,9 +555,7 @@ const readDiff = Effect.fn("GitService.readDiff")(function* (
     runner,
     repositoryRoot,
     stagedChanges,
-    scope.kind === "branch"
-      ? Effect.succeed(scope.mergeBase)
-      : resolveReviewBase(runner, repositoryRoot),
+    range,
   );
 });
 
@@ -532,7 +567,7 @@ export const make = Effect.gen(function* () {
       resolveRepository(runner, candidatePath),
     resolveScope: (repository, selection) =>
       resolveScope(runner, repository, selection),
-    readDiff: (repository, scope) => readDiff(runner, repository, scope),
+    readDiff: (repository, range) => readDiff(runner, repository, range),
   });
 });
 

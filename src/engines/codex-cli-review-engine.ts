@@ -46,8 +46,14 @@ export const codexCliArguments = (
   "--skip-git-repo-check",
   "--sandbox",
   "read-only",
-  "--disable",
-  "shell_tool",
+  ...[
+    "shell_tool", "unified_exec", "apps", "plugins", "hooks",
+    "view_image", "image_generation", "multi_agent_v2", "browser_use", "computer_use",
+  ].flatMap((feature) => ["--disable", feature]),
+  "--no-subagents",
+  "--no-read-memories",
+  "--web-search",
+  "disabled",
   "-c",
   "project_doc_max_bytes=0",
   "-c",
@@ -155,6 +161,13 @@ const review = (
 
       if (result.exitCode !== 0) {
         // stderr may echo repository data, so it stays in `cause` only.
+        if (/unexpected argument|unknown feature flag/iu.test(result.stderr)) {
+          return yield* new ReviewEngineConfigurationError({
+            engine: codexCliProvider,
+            field: "codex",
+            message: "Update Codex CLI to support the required review options.",
+          });
+        }
         if (usageLimitFailure.test(result.stderr)) {
           return yield* new ReviewEngineFailure({
             message: "Codex reached its usage limit. Check your ChatGPT usage and retry when quota is available.",

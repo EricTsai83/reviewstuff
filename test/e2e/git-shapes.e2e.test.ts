@@ -4,6 +4,7 @@ import {
   makeRepository,
   makeTemporaryDirectory,
   runCli,
+  runCliExpectingExit,
   runGit,
 } from "./cli-harness";
 
@@ -65,6 +66,48 @@ const occurrences = (
  * affected path exactly once.
  */
 describe("reviewstuff against real Git working-tree shapes", () => {
+  test("a binary source file makes the result incomplete", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/sample.ts`, new Uint8Array([0, 1, 2]));
+    const output = await runCliExpectingExit(["review", "--engine", "fake", "--json"], 2, { cwd });
+    expect(JSON.parse(output)).toMatchObject({
+      verdict: "incomplete",
+      coverage: { complete: false, files: [{ path: "sample.ts", reason: "binary" }] },
+    });
+  });
+
+  test("includes the new symlink target after a binary deletion", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/link.png`, new Uint8Array([0, 1, 2]));
+    await runGit(cwd, ["add", "link.png"]);
+    await runGit(cwd, ["commit", "--quiet", "-m", "add image"]);
+    await Bun.file(`${cwd}/link.png`).delete();
+    await symlink("target.png", `${cwd}/link.png`);
+    const output = await runCli(["review", "--engine", "fake", "--dry-run-request", "--json"], { cwd });
+    expect(JSON.parse(output).context.files[0].patch).toContain("+target.png");
+  });
+
+  test("refuses a committed symlink in place of policy", async () => {
+    const cwd = await makeRepository();
+    await symlink("tracked.ts", `${cwd}/.reviewstuff.yaml`);
+    await runGit(cwd, ["add", ".reviewstuff.yaml"]);
+    await runGit(cwd, ["commit", "--quiet", "-m", "link config"]);
+    await runCliExpectingExit(["review", "--engine", "fake"], 2, { cwd });
+  });
+
+  test("a binary replacement for a symlink needs manual review", async () => {
+    const cwd = await makeRepository();
+    await symlink("target.png", `${cwd}/link.png`);
+    await runGit(cwd, ["add", "link.png"]);
+    await runGit(cwd, ["commit", "--quiet", "-m", "add link"]);
+    await Bun.file(`${cwd}/link.png`).delete();
+    await Bun.write(`${cwd}/link.png`, new Uint8Array([0, 1, 2]));
+    const output = await runCliExpectingExit(["review", "--engine", "fake", "--json"], 2, { cwd });
+    expect(JSON.parse(output).coverage.files).toMatchObject([
+      { path: "link.png", reason: "unsupported-diff" },
+    ]);
+  });
+
   test("reports a file that became a symlink once", async () => {
     const cwd = await makeRepository();
     await Bun.write(`${cwd}/target.ts`, "export const target = true;\n");
@@ -218,7 +261,11 @@ describe("reviewstuff against real Git working-tree shapes", () => {
       inner,
       "sub",
     ]);
+    await runGit(cwd, ["config", "-f", ".gitmodules", "submodule.sub.ignore", "all"]);
+    await runGit(cwd, ["add", ".gitmodules"]);
     await runGit(cwd, ["commit", "--quiet", "-m", "add submodule"]);
+    await Bun.write(`${cwd}/sub/build.tmp`, "generated");
+    expect(reportedPaths(await review(cwd))).toEqual([]);
     await runGit(`${cwd}/sub`, ["checkout", "--quiet", "HEAD~1"]);
 
     const report = await review(cwd);

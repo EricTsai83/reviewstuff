@@ -15,6 +15,8 @@ export interface CommandRequest {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly timeout: Duration.Input;
   readonly maxOutputBytes: number;
+  /** Reject lossy decoding when stdout contains file names or configuration. */
+  readonly strictUtf8Stdout?: boolean;
   /**
    * Text written to the child's stdin, which is then closed. Callers bound its
    * size; absent means stdin is left as an unused pipe.
@@ -48,7 +50,7 @@ export class CommandOutputLimitError extends Data.TaggedError(
   readonly observedOutputBytes: number;
 }> {}
 
-export type CommandProcessPhase = "stdout" | "stderr" | "exit-code";
+export type CommandProcessPhase = "stdout" | "stderr" | "exit-code" | "decode-stdout";
 
 export class CommandProcessError extends Data.TaggedError(
   "CommandProcessError",
@@ -140,7 +142,16 @@ const collectOutputStream = (
         return chunks;
       },
     ),
-    Effect.map((chunks) => Buffer.concat(chunks).toString("utf8")),
+    Effect.flatMap((chunks) => {
+      const bytes = Buffer.concat(chunks);
+      if (phase !== "stdout" || !request.strictUtf8Stdout) {
+        return Effect.succeed(bytes.toString("utf8"));
+      }
+      return Effect.try({
+        try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+        catch: (cause) => new CommandProcessError({ program: request.program, phase: "decode-stdout", cause }),
+      });
+    }),
   );
 
 const runCommand = (

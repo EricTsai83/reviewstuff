@@ -138,7 +138,14 @@ describe("Codex CLI review engine", () => {
     expect(args).toContain("--ignore-user-config");
     expect(args).toContain("--ignore-rules");
     expect(argumentAfter(args, "--sandbox")).toBe("read-only");
-    expect(argumentAfter(args, "--disable")).toBe("shell_tool");
+    const disabled = args.filter((_, index) => args[index - 1] === "--disable");
+    expect(disabled).toEqual([
+      "shell_tool", "unified_exec", "apps", "plugins", "hooks",
+      "view_image", "image_generation", "multi_agent_v2", "browser_use", "computer_use",
+    ]);
+    expect(args).toContain("--no-subagents");
+    expect(args).toContain("--no-read-memories");
+    expect(argumentAfter(args, "--web-search")).toBe("disabled");
     expect(argumentAfter(args, "-c")).toBe("project_doc_max_bytes=0");
     // The prompt comes from stdin, never from argv.
     expect(args.at(-1)).toBe("-");
@@ -207,6 +214,15 @@ describe("Codex CLI review engine", () => {
 
     expect(error).toBeInstanceOf(ReviewEngineConfigurationError);
     expect(JSON.stringify(error)).toContain("codex login");
+  });
+
+  test("asks for an update when Codex lacks a required option", async () => {
+    const { effect } = review({
+      result: { stdout: "", stderr: "Unknown feature flag: apps", exitCode: 1 },
+    });
+    expect(await effect.pipe(Effect.flip, Effect.runPromise)).toMatchObject({
+      message: expect.stringContaining("Update Codex CLI"),
+    });
   });
 
   test("maps a timeout to the engine timeout error", async () => {

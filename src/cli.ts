@@ -18,7 +18,14 @@ const PlatformLive = Layer.mergeAll(
 
 const AppLive = Layer.mergeAll(
   GitService.layer,
-  ConfigService.layer,
+  Layer.effect(
+    ConfigService.ConfigService,
+    Effect.map(CommandRunner.CommandRunner, (runner) =>
+      ConfigService.make((repository, baseline, path) =>
+        GitService.readBaselineFile(runner, repository, baseline, path)
+      )
+    ),
+  ),
   ReviewEngineRegistry.layer,
 ).pipe(Layer.provideMerge(PlatformLive));
 

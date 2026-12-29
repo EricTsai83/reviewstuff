@@ -43,6 +43,7 @@ import {
 import {
   type GitError,
   type GitDiff,
+  type ReviewRange,
   type GitTextFile,
   GitService,
 } from "../git/git-service";
@@ -219,11 +220,11 @@ const buildReviewReport = (
   redaction: ReviewRedactionSummaryV1,
 ): ReviewReportV9 => {
   const coverageFiles = buildCoverageFiles(diff, selection);
-  const complete = isCoverageComplete(coverageFiles);
+  const complete = isCoverageComplete(coverageFiles, diff.overlaidPaths, redaction);
 
   return decodeReviewReportV9({
     schemaVersion: 9,
-    verdict: deriveVerdict(complete, anchored.findings),
+    verdict: deriveVerdict(complete, anchored.findings, anchored.dropped),
     tier: "standard",
     final: true,
     // Rounds are not persisted yet, so every review is its own first round.
@@ -238,6 +239,7 @@ const buildReviewReport = (
       schemaVersion: 4,
       complete,
       files: coverageFiles,
+      ...(diff.overlaidPaths && { overlaidPaths: diff.overlaidPaths }),
     },
     budget: selection.estimate,
     redaction,
@@ -256,7 +258,7 @@ interface ResolvedReview {
   readonly engine: ResolvedReviewEngine;
   readonly git: GitService["Service"];
   readonly repository: { readonly root: string };
-  readonly scope: ReviewScope;
+  readonly range: ReviewRange;
   /**
    * Budget the engine may still spend, always strictly smaller than the outer
    * review deadline so a provider timeout surfaces as an engine error instead
@@ -275,10 +277,10 @@ const engineTimeoutReserveMilliseconds = 250;
 
 const prepareReviewRequest = (
   resolved: ResolvedReview,
-  scope: ReviewScope,
 ): Effect.Effect<PreparedReviewRequest, GitError> =>
   Effect.gen(function* () {
-    const diff = yield* resolved.git.readDiff(resolved.repository, scope);
+    const { scope } = resolved.range;
+    const diff = yield* resolved.git.readDiff(resolved.repository, resolved.range);
     // Redaction runs before selection so the budget measures the bytes that are
     // actually sent, and so a secret in a dropped hunk never reaches the engine.
     const reviewableFiles = redactReviewFileContents(
@@ -334,9 +336,9 @@ const withResolvedReview = <Success, Error>(
     const git = yield* GitService;
     const engineRegistry = yield* ReviewEngineRegistry;
     const repository = yield* git.resolveRepository(repositoryPath);
-    const config = yield* configService.load(repository, configOverrides);
+    const range = yield* git.resolveScope(repository, scopeSelection);
+    const config = yield* configService.load(repository, configOverrides, range.baseline);
     const engine = yield* engineRegistry.resolve(config);
-    const scope = yield* git.resolveScope(repository, scopeSelection);
     const startedAt = yield* Clock.monotonicTimeNanos;
     const remainingEngineBudget = Clock.monotonicTimeNanos.pipe(
       Effect.flatMap((now) => {
@@ -360,7 +362,7 @@ const withResolvedReview = <Success, Error>(
       engine,
       git,
       repository,
-      scope,
+      range,
       remainingEngineBudget,
     }).pipe(
       Effect.timeoutOrElse({
@@ -383,7 +385,7 @@ export const previewReviewRequest = (
   GitService | ConfigService | ReviewEngineRegistry
 > =>
   withResolvedReview(input, (resolved) =>
-    prepareReviewRequest(resolved, resolved.scope).pipe(
+    prepareReviewRequest(resolved).pipe(
       Effect.map(({ request }) => request),
     )
   );
@@ -426,10 +428,7 @@ export const runGatedReview = (
       );
       yield* requireCloudOutputReserve(resolved);
       const engine = yield* resolved.engine.acquire;
-      const { diff, request, selection, redaction } = yield* prepareReviewRequest(
-        resolved,
-        resolved.scope,
-      );
+      const { diff, request, selection, redaction } = yield* prepareReviewRequest(resolved);
       const candidates = selection.files.length > 0
         ? yield* engine.review(request, {
           concurrency: resolved.config.concurrency,
@@ -441,7 +440,7 @@ export const runGatedReview = (
 
       // Quotes are located in the exact redacted patches the engine saw.
       const report = buildReviewReport(
-        resolved.scope,
+        resolved.range.scope,
         diff,
         selection,
         anchorFindings(candidates, request.context.files),
