@@ -467,6 +467,9 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 
 ### 5.5 收斂（agent 迴圈）
 
+> **不做（2026-12-30 決定）。** 輪數、駁回與停止條件由呼叫端的 skill 負責，reviewstuff 不保存跨輪狀態。
+> tstack 的 `sol-loop` 只用一份 `SKILL.md`、沒有任何 script，就涵蓋了以下大部分規則。原設計保留供重新評估定位時參考。
+
 - 每次 review 在 `.reviewstuff/` 記錄本輪的 fingerprints、狀態、scope 端點與輪數。這取代舊的
   session/query/repair-prompt 規劃，只保留收斂需要的最小狀態。
 - **第二輪起預設只 review 自上一輪以來的新 diff**；未變動的 open finding 直接沿用，不重新產生。
@@ -594,16 +597,16 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 | 已完成 | 053（diff 過大只跳過該檔，2026-11-30）、032（exit code 契約與 `--fail-on`，2026-11-30）、057（report 與 finding 契約 v2，2026-11-30）、058（Codex CLI engine，2026-11-30）、020（`--base` 從 merge-base review 到工作樹，2026-11-30） |
 | 沿用 | 025、024（排除）、054、055（engines）、038、039、045、046（上手與文件） |
 | 改寫 | 056 依 §5.8「Eval」改為內部 harness |
-| 新增 | 059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill） |
+| 新增後刪除 | 059（跨輪狀態）、060（`dismiss`）、061（迴圈 skill）：交給 skill 處理（2026-12-30） |
 | 刪除 | 019（`--from`）、021（由 `--base` 涵蓋）、022（自動推斷 base）、023（`--path`）、048（`config show`）：沒有情境支撐 |
 
 ### 6.4 新 roadmap
 
 | Milestone | 內容 | 完成時可觀察的狀態 |
 |---|---|---|
-| **M1 本機迴圈** | 單檔過大只跳過該檔；exit code 契約（§5.6「Gate 政策」）與 `--fail-on`；report 外層與 finding 契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`、finding 的 `fingerprint`、`snippet`、`status`），行號由 snippet 算出；Codex CLI engine（只使用本機 ChatGPT 登入）；`--base` 從 merge-base review 到工作樹；跨輪狀態（以 branch 為鍵、所有 worktree 共用）、輪數上限、沒有新變更時沿用結果；`dismiss`；隨 reviewstuff 發佈的迴圈 skill 與 `AGENTS.md` 段落 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；只靠 exit code 與 JSON 分支；輪數有上限；換 agent 或 worktree 接得上 |
+| **M1 本機迴圈** | 單檔過大只跳過該檔；exit code 契約（§5.6「Gate 政策」）與 `--fail-on`；report 外層與 finding 契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`、finding 的 `fingerprint`、`snippet`、`status`），行號由 snippet 算出；Codex CLI engine（只使用本機 ChatGPT 登入）；`--base` 從 merge-base review 到工作樹。跨輪狀態、`dismiss` 與迴圈 skill 不做（§5.5「收斂」） | 已完成：在本機用 Codex 訂閱取得可用 exit code 與 JSON 分支的 review 結果 |
 | **M2 Eval 地基** | 內部 eval harness（之後開放的 `reviewstuff eval` 共用同一套）、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時，並存下第一份 baseline |
-| **M3 Review 核心 v2** | rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 的 baseline 有改善 |
+| **M3 Review 核心 v2** | rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖 | eval 數字相對 M2 的 baseline 有改善 |
 | **M4 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick` 檔位 | guard FP 下降，recall 不退步 |
 | **M5 模型中立** | 本地 OpenAI-compatible、Anthropic API；Verify 可用不同模型家族 | 在 `local-only` 預設下可做完整 review；有非 OpenAI 的第二意見 |
 | **M6 排除規則** | 集中化 skip policy、`review.exclude` | 每個排除都由同一套 policy 決定並寫入 coverage |
@@ -613,12 +616,10 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 順序理由：
 
-- **本機迴圈（M1）最先。** 介面契約先於品質（§0 第 5 點），而且只有迴圈真的跑起來，之後的每一步才能用真實的 AI 工廠流程
-  dogfood。M1 只做最小的收斂（輪數、fingerprint、沿用結果、`dismiss`）；「只送新 diff」依賴 M3 的整檔分組，留到 M3。
 - **本機迴圈（M1）沿用 Codex CLI 的 ChatGPT 登入。** reviewstuff 整理 diff、控管審查範圍，在確認登入方式與雲端傳送許可後才把內容送給 Codex。無法使用訂閱時就停止，不會切換到 API 金鑰。
-- **排除規則（M6）提前到剩餘的本機迴圈（M1）工作之前（2026-12-30）。** reviewstuff 自己收集 diff，AI 工具裡的「不可讀」
+- **排除規則（M6）提前（2026-12-30）。** reviewstuff 自己收集 diff，AI 工具裡的「不可讀」
   設定對它無效；不遮蔽密鑰之後，專案需要 `review.exclude` 才能指定哪些路徑不送出。編號不變。
-- **Eval 地基（M2）接在本機迴圈（M1）之後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
+- **Eval 地基（M2）接在排除規則（M6）之後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
 - 理解（M7）依賴 M3 的意圖、context 與 snippet 比對；它的確定性部分不依賴模型品質，可以和 M3 同時開始。
 
 ---

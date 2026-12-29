@@ -518,8 +518,6 @@ dogfood 時記錄自己是否真的會在修完 bug 後用 `eval add --from-fix`
 
 1. **`init` 要不要自動偵測本機模型？** 例如偵測到本機的 OpenAI 相容端點就預設使用。方便，但偵測錯誤會讓第一次使用的人困惑。
 2. **「看懂到哪裡」要不要依 branch 分開記？** 建議第一版只記一個，跟著目前 branch 的 HEAD。
-3. ~~agent 使用說明要不要也提供 Claude Code、Codex 的 skill 格式？~~ 已定案（2026-11-30）：隨 reviewstuff 發佈一份同時適用
-   Claude Code 與 Codex 的迴圈 skill，另附一段給其他 harness 的 `AGENTS.md` 說明（plan 061「Ship the review loop skill」）。
-4. **AI 工廠每個 agent 用不同 worktree 時，跨輪狀態放哪裡？** `.reviewstuff/` 在 checkout 裡，換 worktree 就看不到上一輪。
-   建議第一版以 branch 為鍵存在 git common dir（所有 worktree 共用），換 agent 或換 worktree 都接得上；實作前先用 dogfood 確認。
-   已採用為 plan 059「Keep review rounds across runs」的設計。
+3. ~~agent 使用說明要不要也提供 Claude Code、Codex 的 skill 格式？~~ 不做（2026-12-30）：迴圈由呼叫端自己的 skill 負責。
+4. ~~AI 工廠每個 agent 用不同 worktree 時，跨輪狀態放哪裡？~~ 不做（2026-12-30）：reviewstuff 不保存跨輪狀態，情境中的
+   `dismiss`、輪數與 `roundLimitReached` 行為都不實作（藍圖 §5.5「收斂」）。

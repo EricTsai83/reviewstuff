@@ -2,7 +2,7 @@
 
 [← Plan index](./README.md)
 
-**Depends on:** 061。 **Milestone:** M2 Eval 地基。 **Learning:** 評測一個不確定的元件。
+**Depends on:** 無未完成的前置 plan。 **Milestone:** M2 Eval 地基。 **Learning:** 評測一個不確定的元件。
 
 **問題：** 目前所有測試只驗證 pipeline 正確（diff、budget、schema），沒有任何機制回答「findings 準不準」。
 M3「Review 核心 v2」之後的每個改動（prompt、context、分組、模型）都需要數字證明有改善。依藍圖 §5.8「Eval」，
@@ -43,7 +43,7 @@ severity 與文字不參與判定。每個 case 取樣 2 次，兩次不一致�
 純函式、human table 與 `--json` summary、baseline 比較、10–15 個起始 case（至少 3 個 guard），盡量來自本 repo
 真實修過的 bug。
 **Out:** 使用者指令 `reviewstuff eval`（dogfood 證明有用才出貨，見情境文件 §5「先用 prototype 驗證的情境」）、
-LLM-as-judge、CI 內跑 live eval、收斂輪數的 agent 迴圈 eval（等 M3 之後再加）、brief 的評分（M7）。
+LLM-as-judge、CI 內跑 live eval、brief 的評分（M7）。
 
 **Steps:** 先寫 matching、metrics 與取樣規則的純函式測試；用 fake engine 的 marker 驗證 runner 端到端；加入
 `add --from-fix`；收集起始 case；用 Codex engine 跑出第一份 baseline 並存進 `eval/baselines/`。
