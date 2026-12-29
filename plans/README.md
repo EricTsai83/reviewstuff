@@ -40,9 +40,7 @@ service skeleton、flag 或空目錄。
 可以依賴 codebase 中已存在且經確認的 contract，但不可依賴後續 plan 才能通過測試或讓 CLI 恢復 working state。
 
 「不建立後續 plan 的 schema」有一個刻意例外：當同一個 machine-owned contract 會被連續數個 plan
-各改一次時，第一個 plan 必須一次定義完整的 contract，後續 plan 只填入行為。目前適用的是已實作的
-`ReviewReportV10` 與 `ReviewFindingV2`（`src/domain/report.ts`、`src/domain/finding.ts`；涵蓋 059–061 用到的 `round`、`roundLimitReached`、`status`、
-`counts.dismissed`）。這不允許建立 flag、service skeleton 或空目錄。
+各改一次時，第一個 plan 必須一次定義完整的 contract，後續 plan 只填入行為。這不允許建立 flag、service skeleton 或空目錄。
 
 ## 技術與驗證基線
 
@@ -56,7 +54,6 @@ service skeleton、flag 或空目錄。
 - Machine-owned schema（report、request、coverage、selection）的版本政策：
   - **改變或移除既有欄位才 bump `schemaVersion`；新增 optional key 不 bump。** 沒有任何 report 由 tagged release
     發布前，只維護 current fixture 與 decoder，不寫 migration。
-  - **跨輪狀態（059）是可以重建的快取：** 版本不符或無法解析時捨棄並從第 1 輪開始，不寫 migration。
   - 第一個 tagged release 起重新評估：發布過的 report 版本要保留 previous-version fixture。
   - exit-code gate（`src/review/review-exit.ts`）不進 report schema。
 
@@ -68,9 +65,6 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 | --- | ---: | --- | --- |
 | [ ] TODO | 025 | [Centralize File Skip Policy](./025-centralize-file-skip-policy.md) | M6 排除規則 |
 | [ ] TODO | 024 | [Exclude Review Paths In Config](./024-exclude-review-paths-in-config.md) | M6 排除規則 |
-| [ ] TODO | 059 | [Keep Review Rounds Across Runs](./059-keep-review-rounds-across-runs.md) | M1 本機迴圈 |
-| [ ] TODO | 060 | [Dismiss A Finding With A Reason](./060-dismiss-a-finding-with-a-reason.md) | M1 本機迴圈 |
-| [ ] TODO | 061 | [Ship The Review Loop Skill](./061-ship-the-review-loop-skill.md) | M1 本機迴圈 |
 | [ ] TODO | 056 | [Measure Review Quality With A Labeled Eval Set](./056-measure-review-quality-with-a-labeled-eval-set.md) | M2 Eval 地基 |
 | [ ] TODO | 054 | [Add A Local OpenAI-compatible Engine](./054-add-a-local-openai-compatible-engine.md) | M5 模型中立 |
 | [ ] TODO | 055 | [Add An Anthropic Messages Engine](./055-add-an-anthropic-messages-engine.md) | M5 模型中立 |
@@ -89,13 +83,15 @@ Milestone 依 [《產品設計藍圖》](../docs/reference/reviewstuff-product-d
 **刻意不做的 plan（2026-11-30 刪除）：** `--from` 精確 commit 範圍、組合 committed 與 uncommitted scope（已由 `--base` 涵蓋）、
 自動推斷 base branch、`--path` 篩選、`config show` 設定來源說明。沒有情境支撐，需要時從 git 歷史找回再改寫。
 
+**本機迴圈（M1）剩餘的 plan（2026-12-30 刪除）：** 跨輪記錄、附理由駁回 finding、迴圈 skill。coding agent 照一份 skill
+就能自己記錄輪數、處理誤報並在上限停下來，不需要 CLI 保存狀態。
+
 ## Milestones
 
 | Milestone | Plans | Exit state |
 | --- | --- | --- |
-| M1 本機迴圈 | 059、060、061 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；結論靠 exit code 與 JSON 分支，輪數有上限，換 worktree 接得上 |
 | M2 Eval 地基 | 056 | 能對現行 reviewer 量出 recall、guard 誤報率、耗時，並存下第一份 baseline |
-| M3 Review 核心 v2 | 待寫：rubric、規則載入（`REVIEW.md`/`AGENTS.md`，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 baseline 有改善 |
+| M3 Review 核心 v2 | 待寫：rubric、規則載入（`REVIEW.md`/`AGENTS.md`，從舊側讀）、整檔分組＋平行、確定性 context＋意圖 | eval 數字相對 M2 baseline 有改善 |
 | M4 驗證與分級 | 待寫：Verify 階段、Important/Nit/Pre-existing 判定、Important 需證據、去重、nit 上限、`quick` 檔位 | guard 誤報率下降，recall 不退步 |
 | M5 模型中立 | 054、055；待寫：Verify 用不同模型家族 | `local-only` 預設下可做完整 review；有非 OpenAI 的第二意見 |
 | M6 排除規則 | 025、024 | 集中化的 skip policy 與設定檔裡的 `review.exclude` |
