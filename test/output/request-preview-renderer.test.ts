@@ -28,7 +28,7 @@ test("terminal preview explains the normalized/provider boundary safely", () => 
 
   expect(output).toContain("Normalized review request preview (not sent):");
   expect(output).toContain(
-    "exact redacted, budget-selected ReviewRequestV2 passed to the review engine",
+    "exact budget-selected ReviewRequestV2 passed to the review engine",
   );
   expect(output).toContain(
     "provider-specific envelope that is not shown here",

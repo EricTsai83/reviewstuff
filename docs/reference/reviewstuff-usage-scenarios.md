@@ -356,7 +356,7 @@ $ reviewstuff review --dry-run-request
 
 **成功的感覺。** 資安同事問「送出了什麼」時，你答得出來，而且有紀錄。
 
-**用到的功能。** `local-only` 預設、redaction、送出前預覽、深度檢查的讀檔紀錄。
+**用到的功能。** `local-only` 預設、`review.exclude`、送出前預覽、深度檢查的讀檔紀錄。
 
 ---
 

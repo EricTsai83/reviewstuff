@@ -178,13 +178,7 @@ export const makeRepository = async (): Promise<string> => {
   return cwd;
 };
 
-/**
- * Long file content built from ordinary short tokens.
- *
- * A single huge run of one character is replaced by the redaction boundary
- * before the request budget measures it, so fixtures that exercise oversized
- * content must look like real source instead.
- */
+/** Long file content that looks like ordinary source. */
 export const largeTextContent = (
   minimumCharacters: number,
   prefix = "sample",

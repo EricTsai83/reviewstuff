@@ -430,16 +430,15 @@ test("runReview builds the normalized request before invoking the engine", async
   expect(receivedExecution?.timeoutMilliseconds).toBeGreaterThan(119_000);
 });
 
-test("preview returns the exact redacted request without invoking the engine", async () => {
-  const apiKey = "sk-proj-P1r2E3v4I5e6W7k8E9y0A1b2";
+test("preview returns the exact request without invoking the engine", async () => {
   const git = makeGit({
     readDiff: () =>
       Effect.succeed({
         files: [
           gitTextFile(
-            `src/${apiKey}.ts`,
+            "src/preview.ts",
             "working-tree",
-            `@@ -0,0 +1 @@\n+const token = "${apiKey}";\n`,
+            "@@ -0,0 +1 @@\n+const preview = true;\n",
           ),
         ],
       }),
@@ -465,8 +464,9 @@ test("preview returns the exact redacted request without invoking the engine", a
   );
 
   expect(engineCalls).toBe(0);
-  expect(JSON.stringify(preview)).not.toContain(apiKey);
-  expect(JSON.stringify(preview)).toContain("[REDACTED:api-key]");
+  expect(preview.context.files.map((file) => file.path)).toEqual([
+    "src/preview.ts",
+  ]);
 
   await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(provided),
@@ -494,25 +494,19 @@ test("preview applies the resolved timeout to request preparation", async () => 
   expect(error).toEqual(new ReviewTimeoutError({ timeoutMilliseconds: 1 }));
 });
 
-test("runReview gives the engine only redacted repository data", async () => {
-  const apiKey = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";
-  const privateKey = [
-    "-----BEGIN ENCRYPTED PRIVATE KEY-----",
-    "bUY7a1F2S3d4G5h6J7k8L9m0N1p2Q3r4",
-    "-----END ENCRYPTED PRIVATE KEY-----",
+test("runReview sends changed content to the engine exactly as written", async () => {
+  const patch = [
+    "@@ -0,0 +1,4 @@",
+    '+const apiKey = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";',
+    "+-----BEGIN PRIVATE KEY-----",
+    "+bUY7a1F2S3d4G5h6J7k8L9m0N1p2Q3r4",
+    "+-----END PRIVATE KEY-----",
+    "",
   ].join("\n");
-  const privateKeyPatch = privateKey.split("\n").map((line) => `+${line}`)
-    .join("\n");
   const git = makeGit({
     readDiff: () =>
       Effect.succeed({
-        files: [
-          gitTextFile(
-            `src/${apiKey}.ts`,
-            "working-tree",
-            `@@ -0,0 +1,4 @@\n+${apiKey}\n${privateKeyPatch}\n`,
-          ),
-        ],
+        files: [gitTextFile("src/credentials.ts", "working-tree", patch)],
       }),
   });
   let received: ReviewRequestV2 | undefined;
@@ -525,54 +519,14 @@ test("runReview gives the engine only redacted repository data", async () => {
       }),
   });
 
-  await runReview({ scope: { kind: "uncommitted" } }).pipe(
+  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
     Effect.provide(Layer.mergeAll(git, config, engine)),
     Effect.runPromise,
   );
 
-  const serialized = JSON.stringify(received);
-  expect(serialized).not.toContain(apiKey);
-  expect(serialized).not.toContain(privateKey);
-  expect(serialized).toContain("[REDACTED:api-key]");
-  expect(serialized).toContain("[REDACTED:private-key]");
-  expect(received?.context.files[0]?.patch).toContain(
-    "+[REDACTED:private-key]\n+\n+",
-  );
-});
-
-test("engine failures cannot echo the original secret through their cause", async () => {
-  const apiKey = "sk-proj-Z9y8X7w6V5u4T3s2R1q0P9o8";
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFile(
-            "src/secret.ts",
-            "working-tree",
-            `@@ -0,0 +1 @@\n+const apiKey = "${apiKey}";\n`,
-          ),
-        ],
-      }),
-  });
-  const engine = registryWithEngine({
-    transport: "local",
-    review: (request) =>
-      Effect.fail(
-        new ReviewEngineFailure({
-          message: "Provider rejected the redacted request.",
-          cause: request,
-        }),
-      ),
-  });
-
-  const error = await runReview({ scope: { kind: "uncommitted" } }).pipe(
-    Effect.provide(Layer.mergeAll(git, config, engine)),
-    Effect.flip,
-    Effect.runPromise,
-  );
-
-  expect(JSON.stringify(error)).not.toContain(apiKey);
-  expect(JSON.stringify(error)).toContain("[REDACTED:api-key]");
+  expect(received?.context.files[0]?.patch).toContain(patch);
+  expect(report.verdict).toBe("no-issues");
+  expect(report.coverage.complete).toBe(true);
 });
 
 test("runReview produces deterministic findings from added marker lines", async () => {
@@ -599,7 +553,7 @@ test("runReview produces deterministic findings from added marker lines", async 
   );
 
   expect(report).toMatchObject({
-    schemaVersion: 9,
+    schemaVersion: 10,
     verdict: "issues-found",
     tier: "standard",
     final: true,
@@ -942,207 +896,6 @@ test("runReview propagates typed engine failures", async () => {
   );
 
   expect(error).toBe(failure);
-});
-
-const gitTextFileWithHunks = (
-  path: string,
-  hunkPatches: ReadonlyArray<string>,
-) => ({
-  kind: "text" as const,
-  path,
-  source: "working-tree" as const,
-  status: "M" as const,
-  patch: hunkPatches.join(""),
-  fileHeader: `diff --git a/${path} b/${path}\n`,
-  hunks: hunkPatches.map((patch, index) => ({
-    header: patch.split("\n", 1)[0] ?? "",
-    oldStartLine: index + 1,
-    oldLineCount: 1,
-    newStartLine: index + 1,
-    newLineCount: 1,
-    patch,
-  })),
-});
-
-const privateKeyBodyLine = "A".repeat(64);
-
-test("redaction runs before the budget so the sent payload stays inside it", async () => {
-  const secret = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFileWithHunks("src/secrets.ts", [
-            `@@ -1 +1,2 @@\n+const key = "${secret}";\n`,
-            `@@ -10 +10,2 @@\n+const other = "${secret}";\n`,
-          ]),
-        ],
-      }),
-  });
-  let received: ReviewRequestV2 | undefined;
-  const engine = registryWithEngine({
-    transport: "local",
-    review: (request) =>
-      Effect.sync(() => {
-        received = request;
-        return [];
-      }),
-  });
-
-  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
-    Effect.provide(Layer.mergeAll(git, config, engine)),
-    Effect.runPromise,
-  );
-
-  if (received === undefined) {
-    throw new Error("Expected the engine to receive a request");
-  }
-  // The budget measured the redacted payload, so its selected estimate still
-  // covers what was actually sent.
-  const sentFileTokens = fallbackReviewRequestEstimator.estimate(
-    JSON.stringify(received.context.files),
-  );
-  expect(sentFileTokens).toBeLessThanOrEqual(
-    report.budget.selectedRequestTokens,
-  );
-  expect(report.budget.totalReservedTokens).toBeLessThanOrEqual(
-    report.budget.maxTokens,
-  );
-  expect(report.budget.fitsBudget).toBe(true);
-  expect(report.redaction).toEqual({
-    schemaVersion: 1,
-    totalRedactions: 2,
-    reasons: [{ reason: "api-key", count: 2 }],
-  });
-});
-
-test.each([2_100, 3_000, 6_000, 12_000, 128_000])(
-  "a secret never reaches the engine at a %d token budget",
-  async (maxTokens) => {
-    const secret = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2";
-    const filler = (index: number) =>
-      `@@ -${index} +${index},2 @@\n+export const filler${index} = "review budget sample line ${index}";\n`;
-    const git = makeGit({
-      readDiff: () =>
-        Effect.succeed({
-          files: [
-            gitTextFileWithHunks("src/mixed.ts", [
-              ...Array.from({ length: 20 }, (_unused, index) => filler(index)),
-              `@@ -99 +99,2 @@\n+const key = "${secret}";\n`,
-            ]),
-          ],
-        }),
-    });
-    const received: Array<ReviewRequestV2> = [];
-    const engine = registryWithEngine({
-      transport: "local",
-      review: (request) =>
-        Effect.sync(() => {
-          received.push(request);
-          return [];
-        }),
-    });
-
-    const report = await runReview({
-      scope: { kind: "uncommitted" },
-      configOverrides: {
-        requestBudget: {
-          maxTokens,
-          fixedRequestOverheadTokens: 0,
-          outputReserveTokens: 512,
-        },
-      },
-    }).pipe(
-      Effect.provide(Layer.mergeAll(git, config, engine)),
-      Effect.runPromise,
-    );
-
-    // Whether the budget keeps or drops the hunk holding the secret, the secret
-    // itself is never part of the request, and the summary only counts what the
-    // payload still contains.
-    for (const request of received) {
-      expect(JSON.stringify(request)).not.toContain(secret);
-    }
-    expect(report.budget.totalReservedTokens).toBeLessThanOrEqual(maxTokens);
-    expect(report.redaction.totalRedactions).toBe(
-      JSON.stringify(received[0] ?? {}).includes("[REDACTED:api-key]") ? 1 : 0,
-    );
-  },
-);
-
-test("redacts a private key that spans two hunks of one file", async () => {
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFileWithHunks("src/key.pem", [
-            `@@ -1 +1,3 @@\n+-----BEGIN PRIVATE KEY-----\n+${privateKeyBodyLine}\n`,
-            `@@ -10 +10,3 @@\n+${privateKeyBodyLine}\n+-----END PRIVATE KEY-----\n`,
-          ]),
-        ],
-      }),
-  });
-  let received: ReviewRequestV2 | undefined;
-  const engine = registryWithEngine({
-    transport: "local",
-    review: (request) =>
-      Effect.sync(() => {
-        received = request;
-        return [];
-      }),
-  });
-
-  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
-    Effect.provide(Layer.mergeAll(git, config, engine)),
-    Effect.runPromise,
-  );
-
-  // The first hunk has no end marker and the second has no begin marker, so
-  // state must cross the hunk boundary. The deliberately zero-entropy body
-  // proves this is PEM-state handling rather than the entropy fallback.
-  expect(JSON.stringify(received)).not.toContain(privateKeyBodyLine);
-  expect(report.redaction).toEqual({
-    schemaVersion: 1,
-    totalRedactions: 1,
-    reasons: [{ reason: "private-key", count: 1 }],
-  });
-});
-
-test("literal redaction markers are not reported as removed secrets", async () => {
-  const marker = "[REDACTED:api-key]";
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFile(
-            "src/documentation.ts",
-            "working-tree",
-            `@@ -0,0 +1 @@\n+export const marker = "${marker}";\n`,
-          ),
-        ],
-      }),
-  });
-  let received: ReviewRequestV2 | undefined;
-  const engine = registryWithEngine({
-    transport: "local",
-    review: (request) =>
-      Effect.sync(() => {
-        received = request;
-        return [];
-      }),
-  });
-
-  const report = await runReview({ scope: { kind: "uncommitted" } }).pipe(
-    Effect.provide(Layer.mergeAll(git, config, engine)),
-    Effect.runPromise,
-  );
-
-  expect(JSON.stringify(received)).toContain(marker);
-  expect(report.redaction).toEqual({
-    schemaVersion: 1,
-    totalRedactions: 0,
-    reasons: [],
-  });
 });
 
 test("engine deadline calculation uses a monotonic clock", async () => {

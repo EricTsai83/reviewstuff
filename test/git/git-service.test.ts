@@ -654,8 +654,6 @@ describe("GitService temporary repository integration", () => {
     await Bun.write(`${repository}/empty.txt`, "");
     await Bun.write(
       `${repository}/large.txt`,
-      // Ordinary source lines: one huge token would be redacted before the
-      // request budget measures it, so the file would no longer be skipped.
       `large\n${
         Array.from(
           { length: 12_000 },

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "verdict": "issues-found",
   "tier": "standard",
   "final": true,
@@ -58,10 +58,5 @@
     "selectedRequestTokens": 278,
     "totalReservedTokens": 18710,
     "fitsBudget": true
-  },
-  "redaction": {
-    "schemaVersion": 1,
-    "totalRedactions": 0,
-    "reasons": []
   }
 }

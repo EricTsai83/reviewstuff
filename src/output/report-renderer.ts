@@ -1,5 +1,5 @@
 import type { ReviewFileCoverage } from "../domain/review-file";
-import type { ReviewReportV9 } from "../domain/report";
+import type { ReviewReportV10 } from "../domain/report";
 
 const terminalControlCharacter = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}]/gu;
 /**
@@ -50,28 +50,14 @@ const renderTruncatedFile = (
 ): string =>
   `- ${escapeTerminalText(file.path)} [${escapeTerminalText(file.source)}] — ${file.selectedHunks} of ${file.totalHunks} hunks selected (request budget)`;
 
-const renderRedaction = (report: ReviewReportV9): ReadonlyArray<string> => {
-  if (report.redaction.totalRedactions === 0) {
-    return [];
-  }
-
-  const reasons = report.redaction.reasons
-    .map((item) => `${item.reason} ${item.count}`)
-    .join(", ");
-
-  return [
-    `Redacted ${report.redaction.totalRedactions} secret(s) before sending: ${reasons}.`,
-  ];
-};
-
-const renderBudget = (report: ReviewReportV9): string =>
+const renderBudget = (report: ReviewReportV10): string =>
   `Request budget: ${report.budget.totalReservedTokens} of ${report.budget.maxTokens} tokens reserved (${report.budget.selectedRequestTokens} selected request, ${report.budget.fixedRequestOverheadTokens} fixed overhead, ${report.budget.outputReserveTokens} output reserve).`;
 
-export const renderJsonReport = (report: ReviewReportV9): string =>
+export const renderJsonReport = (report: ReviewReportV10): string =>
   escapeJsonText(JSON.stringify(report, undefined, 2));
 
 const renderFinding = (
-  finding: ReviewReportV9["findings"][number],
+  finding: ReviewReportV10["findings"][number],
 ): ReadonlyArray<string> => {
   const lines = finding.startLine === finding.endLine
     ? `${finding.startLine}`
@@ -83,7 +69,7 @@ const renderFinding = (
   ];
 };
 
-const renderFindingSummary = (report: ReviewReportV9, reviewedFiles: number) => {
+const renderFindingSummary = (report: ReviewReportV10, reviewedFiles: number) => {
   if (report.findings.length === 0) {
     return `Reviewed ${reviewedFiles} changed file(s). No findings.`;
   }
@@ -92,7 +78,7 @@ const renderFindingSummary = (report: ReviewReportV9, reviewedFiles: number) => 
   return `Found ${report.findings.length} finding(s) in ${reviewedFiles} reviewed file(s): ${important} important, ${nit} nit, ${preExisting} pre-existing.`;
 };
 
-const renderDropped = (report: ReviewReportV9): ReadonlyArray<string> =>
+const renderDropped = (report: ReviewReportV10): ReadonlyArray<string> =>
   report.dropped.length === 0 ? [] : [
     "",
     `Dropped ${report.dropped.length} candidate finding(s):`,
@@ -102,14 +88,14 @@ const renderDropped = (report: ReviewReportV9): ReadonlyArray<string> =>
   ];
 
 /** Only a branch review names its range; an uncommitted review is the default. */
-const renderScope = (report: ReviewReportV9): ReadonlyArray<string> =>
+const renderScope = (report: ReviewReportV10): ReadonlyArray<string> =>
   report.scope.kind === "branch"
     ? [
       `Scope: changes since the merge base ${report.scope.mergeBase.slice(0, 12)} with ${escapeTerminalText(report.scope.baseRef)}, through the working tree.`,
     ]
     : [];
 
-export const renderTerminalReport = (report: ReviewReportV9): string => {
+export const renderTerminalReport = (report: ReviewReportV10): string => {
   const files = report.coverage.files;
   if (files.length === 0 && report.coverage.complete) {
     return [
@@ -146,9 +132,6 @@ export const renderTerminalReport = (report: ReviewReportV9): string => {
     ...(report.coverage.overlaidPaths ?? []).map((path) =>
       `Local changes overlap a committed change in ${escapeTerminalText(path)}. Review a clean checkout to verify the commit.`
     ),
-    ...(report.redaction.reasons.some(({ reason }) => reason === "private-key")
-      ? ["Private key redaction withheld content. Check the affected changes locally."]
-      : []),
     "",
     ...(report.coverage.complete ? [] : [
       `Review coverage incomplete: selected all hunks for ${reviewedFiles}, truncated ${truncatedFiles.length}, and skipped ${skippedFiles.length} of ${files.length} changed file(s).`,
@@ -160,7 +143,6 @@ export const renderTerminalReport = (report: ReviewReportV9): string => {
       ? []
       : ["Skipped file(s):", ...skippedFiles.map(renderSkippedFile)]),
     ...(report.coverage.complete && skippedFiles.length === 0 ? [] : [""]),
-    ...renderRedaction(report),
     renderBudget(report),
   ].join("\n");
 };

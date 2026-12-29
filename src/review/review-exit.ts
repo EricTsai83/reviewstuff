@@ -1,6 +1,6 @@
 import type { FindingSeverity } from "../domain/finding";
 import type { ReviewFailOn } from "../domain/gate";
-import type { ReviewReportV9 } from "../domain/report";
+import type { ReviewReportV10 } from "../domain/report";
 
 /**
  * The machine contract an AI factory or CI branches on.
@@ -40,7 +40,7 @@ const gatedSeverities: Readonly<
 };
 
 export const decideReviewExit = (
-  report: ReviewReportV9,
+  report: ReviewReportV10,
   failOn: ReviewFailOn | undefined,
 ): ReviewExitDecision => {
   if (report.verdict === "incomplete") {

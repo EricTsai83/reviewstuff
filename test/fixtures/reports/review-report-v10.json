@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "verdict": "incomplete",
   "tier": "standard",
   "final": true,
@@ -90,19 +90,5 @@
     "selectedRequestTokens": 512,
     "totalReservedTokens": 5632,
     "fitsBudget": true
-  },
-  "redaction": {
-    "schemaVersion": 1,
-    "totalRedactions": 3,
-    "reasons": [
-      {
-        "reason": "api-key",
-        "count": 2
-      },
-      {
-        "reason": "private-key",
-        "count": 1
-      }
-    ]
   }
 }

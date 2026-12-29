@@ -35,7 +35,7 @@
    finding schema、收斂、gate 政策、eval 都是節點需要的介面，照樣沿用。改變的是優先順序：介面契約（輸入、
    JSON、exit code、重跑結果一致）先於 review 品質；主要使用者從「在 harness 裡的開發者」改為「呼叫它的 skill、
    編排器與 CI」；個人臨時 review 讓給 skill。
-6. **現有程式碼地基保留**（git、config、privacy、redaction、engine 抽象），**review 核心重做**，
+6. **現有程式碼地基保留**（git、config、privacy、engine 抽象），**review 核心重做**，
    **plans 全部依本文件重新規劃**。
 
 ---
@@ -217,7 +217,7 @@ review 節點五條全中，所以由 reviewstuff 負責；其他節點（寫 co
 | **agent 迴圈會收斂** | 本機工具沒有跨輪狀態；skill 的記錄存在 agent context 裡，會遺失；這是 agent 作者最痛的地方 |
 | **可量測** | 沒有任何工具內建 eval |
 | **一份規則、任何 harness** | 本機 `/code-review` 不讀 `REVIEW.md`，Codex 讀 `AGENTS.md`；reviewstuff 讀同一份規則，不論誰呼叫 |
-| **資料流可控** | 預設 local-only、送出前 redaction、`--dry-run-request` 預覽 |
+| **資料流可控** | 預設 local-only、`review.exclude` 排除路徑（M6 排除規則）、`--dry-run-request` 預覽 |
 | **不因 AI 寫 code 而失去掌控** | 其他 reviewer 只輸出 finding；PR 摘要只描述單一 PR，不追蹤「我上次看懂之後產品變了什麼」 |
 
 ### 4.5 非目標
@@ -396,7 +396,7 @@ interface ReviewFindingV2 {
   status: "new" | "open" | "fixed" | "dismissed"  // 由 Converge 階段決定
 }
 
-interface ReviewReportV9 {
+interface ReviewReportV10 {
   verdict: "no-issues" | "issues-found" | "incomplete"
   tier: "quick" | "standard" | "deep"
   final: boolean           // 能否當作「做完了」的依據；quick 一律 false
@@ -498,8 +498,10 @@ type Anchor = { file: string; startLine: number; endLine: number; snippet: strin
 
 - `quick` / `standard`：送出的內容完全由程式碼事先組好，`--dry-run-request` 能精確預覽，維持現有承諾。
 - `deep`：agent 會讀額外檔案。用本地模型時資料不離開本機；用雲端模型時必須 `cloud-allowed`，並在 report
-  記錄讀過的每個檔案（從「送出前預覽」改為「送出後可稽核」）。所有讀取都經過相同的 redaction 與 ignore 規則。
-- 秘密路徑（`.env`、金鑰檔）永遠不送出，規則也不能覆寫（OCR）。
+  記錄讀過的每個檔案（從「送出前預覽」改為「送出後可稽核」）。所有讀取都經過相同的排除規則。
+- **不偵測也不遮蔽密鑰（2026-12-30 決定）。** 使用者直接請 AI review 時，AI 一樣會讀到這些內容；先遮掉反而讓
+  reviewer 看不到「密鑰寫死在程式碼裡」這種問題。review 範圍內的內容照原樣送出，不想送出的路徑由專案寫在
+  `review.exclude`（M6 排除規則），沒有內建的秘密路徑清單。
 
 ### 5.8 Eval（先作為內部工具，證明有用再開放給使用者）
 
@@ -570,7 +572,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 - git 層、scope 收集、diff parser
 - config 載入與優先順序
-- privacy 決策、redaction、`--dry-run-request`
+- privacy 決策、`--dry-run-request`
 - engine 抽象與 Codex CLI engine
 - coverage 概念（每個跳過都有理由）
 
@@ -614,7 +616,9 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 - **本機迴圈（M1）最先。** 介面契約先於品質（§0 第 5 點），而且只有迴圈真的跑起來，之後的每一步才能用真實的 AI 工廠流程
   dogfood。M1 只做最小的收斂（輪數、fingerprint、沿用結果、`dismiss`）；「只送新 diff」依賴 M3 的整檔分組，留到 M3。
 - **本機迴圈（M1）沿用 Codex CLI 的 ChatGPT 登入。** reviewstuff 整理 diff、控管審查範圍，在確認登入方式與雲端傳送許可後才把內容送給 Codex。無法使用訂閱時就停止，不會切換到 API 金鑰。
-- **Eval 地基（M2）緊接在後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
+- **排除規則（M6）提前到剩餘的本機迴圈（M1）工作之前（2026-12-30）。** reviewstuff 自己收集 diff，AI 工具裡的「不可讀」
+  設定對它無效；不遮蔽密鑰之後，專案需要 `review.exclude` 才能指定哪些路徑不送出。編號不變。
+- **Eval 地基（M2）接在本機迴圈（M1）之後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
 - 理解（M7）依賴 M3 的意圖、context 與 snippet 比對；它的確定性部分不依賴模型品質，可以和 M3 同時開始。
 
 ---

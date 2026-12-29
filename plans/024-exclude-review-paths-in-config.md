@@ -10,6 +10,9 @@
 > 設計決定：排除規則寫在既有的 `.reviewstuff.yaml`，不另開 `.reviewstuffignore`。設定只放一個地方，沿用現有的
 > 嚴格 schema 驗證（不認得的欄位直接報錯）的錯誤訊息。
 
+> 為什麼排在前面：reviewstuff 不遮蔽密鑰，review 範圍內的內容照原樣送出（藍圖 §5.7「Privacy」）。
+> `review.exclude` 是專案指定「這些路徑不送出」的唯一方式，例如已被 Git 追蹤的 `.env`。
+
 **Working state:** `.reviewstuff.yaml` 的 `review.exclude` 用 gitignore 風格的 glob 再排除 selected paths，
 被排除的檔案在 coverage 顯示 stable reason，屬於政策性排除，不讓 review 變成不完整（`src/review/review-exit.ts` 的 `isResourceSkip`、025）。
 
@@ -27,10 +30,10 @@ review:
 
 **In:** 文件化的 glob 語意（以 gitignore 子集為準，明列支援與不支援的語法）、ordered exclusion rules、
 invalid pattern 的 typed error、變更前版本的讀取與提示、exclude 規則 hash metadata。
-**Out:** 用 `!` 重新納入內建的 hard exclusion、global exclude 設定、獨立的 `.reviewstuffignore` 檔、secret redaction。
+**Out:** 用 `!` 重新納入內建的 hard exclusion、global exclude 設定、獨立的 `.reviewstuffignore` 檔、密鑰偵測或遮蔽、內建的秘密路徑清單。
 
 **Steps:** 選定並記錄 pattern grammar；pure matcher fixtures；config schema 加 `review.exclude`；從 git 讀取變更前的
 `.reviewstuff.yaml`；以 025 的 central selection policy 掛載 exclusion reason（沿用其 coverage reason 語意，不新增平行機制）。
 
-**Accept:** exclude 只縮小 selection；invalid pattern 有明確 typed error；diff 新增的 exclude 規則對該次 review 不生效且有
+**Accept:** exclude 只縮小 selection；被排除檔案的內容不出現在 request 與 `--dry-run-request`；invalid pattern 有明確 typed error；diff 新增的 exclude 規則對該次 review 不生效且有
 e2e 佐證；相同規則產生相同 hash；human/JSON 的排除計數一致。

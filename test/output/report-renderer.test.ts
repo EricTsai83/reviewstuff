@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ReviewFindingV2 } from "../../src/domain/finding";
 import {
-  decodeReviewReportV9,
+  decodeReviewReportV10,
   type ReviewReport,
 } from "../../src/domain/report";
 import type { ReviewFileCoverage } from "../../src/domain/review-file";
@@ -10,9 +10,9 @@ import {
   renderTerminalReport,
 } from "../../src/output/report-renderer";
 
-const fixture = decodeReviewReportV9(
+const fixture = decodeReviewReportV10(
   await Bun.file(
-    new URL("../fixtures/reports/review-report-v9.json", import.meta.url),
+    new URL("../fixtures/reports/review-report-v10.json", import.meta.url),
   ).json(),
 );
 
@@ -49,7 +49,6 @@ const report = (overrides: Partial<ReviewReport> = {}): ReviewReport => ({
   findings: [],
   dropped: [],
   coverage: { schemaVersion: 4, complete: true, files: [reviewed("src/coupon.ts")] },
-  redaction: { schemaVersion: 1, totalRedactions: 0, reasons: [] },
   ...overrides,
 });
 
@@ -203,19 +202,6 @@ test("terminal reports list dropped candidates with their reason", () => {
   expect(output).toContain(
     "- src/api.ts — Guard the null response (unanchored: The quoted code does not appear in the reviewed diff.)",
   );
-});
-
-test("terminal reports state redaction only when the payload carried it", () => {
-  expect(renderTerminalReport(report())).not.toContain("Redacted");
-  expect(
-    renderTerminalReport(report({
-      redaction: {
-        schemaVersion: 1,
-        totalRedactions: 2,
-        reasons: [{ reason: "api-key", count: 2 }],
-      },
-    })),
-  ).toContain("Redacted 2 secret(s) before sending: api-key 2.");
 });
 
 test("a review without changes says so", () => {
