@@ -1,9 +1,25 @@
 # reviewstuff (work in progress)
 
-A local code review CLI that reviews Git changes with an AI engine and reports
-findings as human-readable text or JSON. It is designed to be the review node
-in AI coding pipelines; see the
-[product design](./docs/reference/reviewstuff-product-design.md).
+Review Git changes through the locally installed Codex CLI and get a terminal
+or JSON report. See the [product design](./docs/reference/reviewstuff-product-design.md).
+
+## First review
+
+Install Codex CLI and run `codex login` once, choosing **Sign in with ChatGPT**.
+If `codex login status` already reports a ChatGPT login, you can start here.
+
+```bash
+reviewstuff review --engine codex-cli --privacy cloud-allowed
+```
+
+Codex sends the selected, redacted changes to OpenAI. To inspect the request
+locally first, run `reviewstuff review --engine codex-cli --dry-run-request`.
+
+The compiled CLI skips automatic loading of the working directory's `.env`
+and Bun configuration. No environment variables are required. Reviewstuff
+checks the local ChatGPT login before passing a prompt to Codex and stops
+if it cannot confirm that login. It excludes API keys from both Codex
+commands. Your ChatGPT plan's usage limits and credit settings apply.
 
 ## Repository configuration
 
@@ -13,31 +29,21 @@ Each selected Git working-tree repository may contain one optional
 ```yaml
 review:
   privacy: cloud-allowed
-  engine: openai
-  model: gpt-5.5
+  engine: codex-cli
   timeoutMs: 120000
   concurrency: 2
   failOn: important
 ```
 
-An engine is required: without `review.engine` or `--engine`, `review` exits 2
-instead of guessing. Two real engines are available, and both need cloud
-transport (see `privacy` below):
+Set `review.engine` or pass `--engine` explicitly. For existing configurations,
+replace `engine: openai` with `engine: codex-cli`. Omit `model` to use the
+Codex default. With the configuration above, run `reviewstuff review`.
 
-- `openai` calls the OpenAI Responses API. It needs a `model` and
-  `OPENAI_API_KEY`.
-- `codex-cli` runs the installed Codex CLI (`codex exec`). Sign in once with
-  `codex login` to use a ChatGPT plan during development, or set
-  `CODEX_API_KEY` in CI; `model` is optional and defaults to Codex's own
-  choice. reviewstuff still assembles the diff itself and runs Codex as a plain
-  model call: in an empty temporary directory, with its shell tool, project
-  instructions, user config, and rules disabled, and with the prompt on stdin.
+Reviewstuff assembles the diff and runs `codex exec` in an empty temporary
+directory with the prompt on stdin. It disables the shell tool, project
+instructions, user config, and rules.
 
-```bash
-codex login
-reviewstuff review --engine codex-cli --privacy cloud-allowed
-```
- The `fake` engine only reports
+The `fake` engine only reports
 `REVIEWSTUFF_FAKE_FINDING` markers and exists for tests; it is never selected
 implicitly and must be chosen with `--engine fake` or `engine: fake`.
 

@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as CommandRunner from "../../src/platform/command-runner";
 import * as ScratchDirectory from "../../src/platform/scratch-directory";
 import {
@@ -14,7 +12,6 @@ import {
   ReviewEngineRegistry,
   layer,
 } from "../../src/engines/review-engine-registry";
-import { ReviewEngineAuthenticationError } from "../../src/engines/review-engine";
 
 test("registry metadata describes only the available implementations", () => {
   // The table is the single source of engine metadata, including the model
@@ -30,12 +27,6 @@ test("registry metadata describes only the available implementations", () => {
       defaultModel: "fake-reviewer-v1",
       transport: "local",
       acceptsAnyModel: false,
-    },
-    {
-      engine: "openai",
-      provider: "openai",
-      transport: "cloud",
-      acceptsAnyModel: true,
     },
     {
       engine: "codex-cli",
@@ -69,32 +60,18 @@ test("registry resolves the deterministic fake defaults when selected", async ()
   expect(resolved.transport).toBe("local");
 });
 
-test("registry supplies the OpenAI provider default for an explicit model", async () => {
-  const resolved = await make({
-    openAIApiKey: Redacted.make("test-api-key"),
-    openAITransport: async () => ({
-      status: 200,
-      body: JSON.stringify({
-        status: "completed",
-        incomplete_details: null,
-        output: [{
-          type: "message",
-          content: [{
-            type: "output_text",
-            text: JSON.stringify({ findings: [] }),
-          }],
-        }],
-      }),
-    }),
-  }).resolve({
-    engine: "openai",
-    model: "gpt-example",
-  }).pipe(Effect.runPromise);
+test("registry resolves the Codex default and explicit models", async () => {
+  for (const model of [undefined, "gpt-example"]) {
+    const selection = model === undefined ? {} : { model };
+    const resolved = await make().resolve({
+      engine: "codex-cli",
+      ...selection,
+    }).pipe(Effect.runPromise);
 
-  expect(resolved.engineId).toBe("openai");
-  expect(resolved.provider).toBe("openai");
-  expect(resolved.model).toBe("gpt-example");
-  expect(resolved.transport).toBe("cloud");
+    expect(resolved.provider).toBe("openai");
+    expect(resolved.model).toBe(model ?? "default");
+    expect(resolved.transport).toBe("cloud");
+  }
 });
 
 test("registry rejects unsupported combinations with current capabilities", async () => {
@@ -109,52 +86,26 @@ test("registry rejects unsupported combinations with current capabilities", asyn
       provider: "openai",
       supportedSelections: [
         "engine=fake, provider=fake, model=fake-reviewer-v1",
-        "engine=openai, provider=openai, model=<required>",
         "engine=codex-cli, provider=openai, model=default",
       ],
     }),
   );
 });
 
-test("registry reports a typed OpenAI credential diagnostic without a key", async () => {
-  const resolved = await make().resolve({
-    engine: "openai",
-    model: "gpt-example",
-  }).pipe(Effect.runPromise);
-  const error = await resolved.acquire.pipe(
-    Effect.flip,
-    Effect.runPromise,
-  );
-
-  expect(error).toEqual(
-    new ReviewEngineAuthenticationError({ provider: "openai" }),
-  );
-  expect(JSON.stringify(error)).not.toContain("OPENAI_API_KEY");
-});
-
-test("registry requires an explicit model for OpenAI", async () => {
+test("registry rejects the retired API engine even with a model", async () => {
   const error = await make().resolve({
     engine: "openai",
+    model: "gpt-example",
   }).pipe(Effect.flip, Effect.runPromise);
 
-  expect(error).toEqual(
-    new ReviewSelectionUnsupportedError({
-      engine: "openai",
-      supportedSelections: [
-        "engine=fake, provider=fake, model=fake-reviewer-v1",
-        "engine=openai, provider=openai, model=<required>",
-        "engine=codex-cli, provider=openai, model=default",
-      ],
-    }),
-  );
+  expect(error).toBeInstanceOf(ReviewSelectionUnsupportedError);
 });
 
-test("live registry layer reads a non-empty OpenAI key offline", async () => {
+test("live registry layer constructs the Codex engine offline", async () => {
   const resolved = await Effect.gen(function* () {
     const registry = yield* ReviewEngineRegistry;
     return yield* registry.resolve({
-      engine: "openai",
-      model: "gpt-example",
+      engine: "codex-cli",
     });
   }).pipe(
     Effect.provide(
@@ -165,12 +116,6 @@ test("live registry layer reads a non-empty OpenAI key offline", async () => {
           ),
         ),
       ),
-    ),
-    Effect.provideService(
-      ConfigProvider.ConfigProvider,
-      ConfigProvider.fromUnknown({
-        OPENAI_API_KEY: "test-api-key",
-      }),
     ),
     Effect.runPromise,
   );

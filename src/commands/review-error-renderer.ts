@@ -108,7 +108,7 @@ export const renderReviewError = (error: RunReviewError): string =>
         ? `Cannot review against ${escapeTerminalText(baseError.ref)}: HEAD has no commit yet. Commit once, or review without --base.`
         : `Cannot review against ${escapeTerminalText(baseError.ref)}: it shares no history with HEAD.`,
     ReviewEngineNotConfiguredError: (selectionError) =>
-      `No review engine is configured. Set \`review.engine\` and \`review.model\` in .reviewstuff.yaml, or pass \`--engine\` and \`--model\`. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}. The fake engine is for tests only and must be selected explicitly with \`--engine fake\`.`,
+      `No review engine is configured. Set \`review.engine: codex-cli\` in .reviewstuff.yaml or pass \`--engine codex-cli\`. This build supports ${selectionError.supportedSelections.map(escapeTerminalText).join("; ")}. The fake engine is for tests only and must be selected explicitly with \`--engine fake\`.`,
     ReviewCloudPrivacyError: () =>
       "Cloud review is disabled by privacy=local-only. Re-run with `--privacy cloud-allowed` or set `review.privacy: cloud-allowed` in .reviewstuff.yaml after confirming repository data may be sent to the configured provider.",
     ReviewTimeoutError: (timeoutError) =>
@@ -116,39 +116,15 @@ export const renderReviewError = (error: RunReviewError): string =>
     ReviewEngineFailure: (engineError) =>
       `Review engine failed: ${escapeTerminalText(engineError.message)}`,
     ReviewEngineAuthenticationError: (engineError) =>
-      engineError.provider === "openai"
-        ? "Review engine authentication failed for provider openai. Set OPENAI_API_KEY to a valid API key and try again."
-        : engineError.provider === "codex-cli"
-        ? "Review engine authentication failed for the Codex CLI. Run `codex login` to use a ChatGPT plan, or set CODEX_API_KEY, and try again."
+      engineError.provider === "codex-cli"
+        ? "Codex requires a ChatGPT login for review. Run `codex login` and choose Sign in with ChatGPT."
         : `Review engine authentication failed for provider ${escapeTerminalText(engineError.provider)}.`,
     ReviewEngineConfigurationError: (engineError) =>
       `Invalid ${escapeTerminalText(engineError.engine)} configuration at ${escapeTerminalText(engineError.field)}: ${escapeTerminalText(engineError.message)}`,
-    ReviewEngineTransportError: (engineError) => {
-      const status = engineError.statusCode === undefined
-        ? ""
-        : ` with HTTP status ${engineError.statusCode}`;
-      const identifiers = [
-        ...(engineError.errorType === undefined
-          ? []
-          : [`type=${escapeTerminalText(engineError.errorType)}`]),
-        ...(engineError.errorCode === undefined
-          ? []
-          : [`code=${escapeTerminalText(engineError.errorCode)}`]),
-      ];
-      const reported = identifiers.length === 0
-        ? ""
-        : ` The provider reported ${identifiers.join(", ")}.`;
-
-      return `Review engine transport failed for provider ${escapeTerminalText(engineError.provider)}${status}.${reported}`;
-    },
     ReviewEngineResponseTooLargeError: (engineError) =>
       `Review engine provider ${escapeTerminalText(engineError.provider)} returned more than ${engineError.maxBytes} bytes; the response was refused after ${engineError.observedBytes} bytes.`,
     ReviewEngineTimeoutError: (engineError) =>
       `Review engine request to ${escapeTerminalText(engineError.provider)} timed out after ${Duration.format(Duration.millis(engineError.timeoutMilliseconds))}.`,
-    ReviewEngineRefusalError: (engineError) =>
-      `Review engine provider ${escapeTerminalText(engineError.provider)} refused the request.`,
-    ReviewEngineIncompleteError: (engineError) =>
-      `Review engine provider ${escapeTerminalText(engineError.provider)} returned an incomplete response (${escapeTerminalText(engineError.reason)}).`,
     ReviewEngineEmptyOutputError: (engineError) =>
       `Review engine provider ${escapeTerminalText(engineError.provider)} returned no review output.`,
     ReviewEngineInvalidOutputError: (engineError) =>

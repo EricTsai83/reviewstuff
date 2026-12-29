@@ -21,10 +21,9 @@ webhook receivers, queue consumers, scheduled jobs, or exposed agent tools.
 - `resolveReviewConfig` applies CLI overrides over repository configuration,
   with `local-only` as the built-in privacy default.
 - `decideReviewPrivacy` and `enforceReviewPrivacy` govern cloud transport.
-  Both real engines require the resolved `cloud-allowed` policy.
-- `ReviewEngineRegistry` resolves supported engine and provider combinations.
-  The OpenAI adapter uses a bearer credential loaded through `Config.Redacted`.
-- The Codex adapter delegates authentication to the installed Codex CLI.
+  The Codex CLI engine requires the resolved `cloud-allowed` policy.
+- The Codex adapter checks for a local ChatGPT login, excludes API key
+  environment variables, and pins the login method for `codex exec`.
   The explicitly selected fake engine runs locally without credentials.
 
 ## Threat model
@@ -55,8 +54,6 @@ webhook receivers, queue consumers, scheduled jobs, or exposed agent tools.
 
 ## Known false-positives
 
-- The OpenAI HTTPS request is an outbound client operation. The application
-  does not expose an HTTP endpoint requiring inbound authentication.
 - The Codex subprocess is a restricted model invocation using a scratch
   directory, read-only sandbox, disabled shell tool and standard-input prompt.
 - Request preview deliberately skips engine acquisition and cloud invocation.

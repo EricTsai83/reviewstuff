@@ -72,9 +72,8 @@ $ reviewstuff init
 ```
 reviewstuff 初始設定
 
-模型      要用哪個模型 review？
-          › 本機模型（OpenAI 相容端點，例如 http://localhost:11434/v1）— 資料不離開本機
-            雲端模型（OpenAI、Anthropic）— 需要 API key，會設定 privacy: cloud-allowed
+模型      Codex CLI，沿用本機的 ChatGPT 登入
+隱私      允許 Codex 將選取的變更傳送到 OpenAI 嗎？同意後會設定 privacy: cloud-allowed [y/N]
 規則      找到 AGENTS.md；沒有 REVIEW.md（可選，之後再加）
 agent     要把 reviewstuff 的使用說明加進 AGENTS.md 嗎？加了之後 agent 會自己在迴圈中呼叫 [y/N]
 
@@ -88,7 +87,7 @@ agent     要把 reviewstuff 的使用說明加進 AGENTS.md 嗎？加了之後 
 
 **用到的功能。** `init`、設定檔、預設 `local-only`、隨 reviewstuff 發佈的 agent 使用說明。
 
-**不做。** 不要求安裝任何其他工具，不需要註冊帳號。寫入 AGENTS.md 一定先問。
+**登入與權限。** 如果 Codex 尚未登入，提示使用者執行 `codex login`。寫入 AGENTS.md 一定先問。
 
 ---
 
@@ -422,7 +421,7 @@ $ reviewstuff review --base main --json --fail-on important
 **接下來。** 早上你看到兩種結果之一：一個附上 review 結論與輪數的 PR；或一個停在關卡前、清楚寫出卡在哪裡、需要你決定什麼的任務。
 
 **在本機跑同一個迴圈。** 開發時不必等 CI：coding agent 依隨 reviewstuff 發佈的迴圈 skill，在本機一直跑「寫 → review → 修」。
-engine 用 Codex CLI 搭配 ChatGPT 訂閱，不必每輪付 API 費用；同一條流程放到 CI 時，只把登入方式換成 API key，結論與 exit code 的語意不變。
+本機審查沿用 Codex CLI 的 ChatGPT 登入。無法確認登入方式時，reviewstuff 會在送出 diff 前停止，並提示使用者執行 `codex login`。
 
 **成功的感覺。** 不會看到「review timeout 被當成通過」，也不會看到「agent 跟 reviewer 來回改了 20 輪」。流程中途崩潰重跑時，
 沒有新變更就直接拿到上一輪的結果，不重新呼叫模型，也不會重算輪數。

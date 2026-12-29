@@ -55,6 +55,7 @@ const argumentAfter = (args: ReadonlyArray<string>, flag: string): string => {
 };
 
 interface FakeRun {
+  readonly login?: CommandResult;
   readonly lastMessage?: string;
   readonly result?: CommandResult;
   readonly error?: CommandExecutionError;
@@ -74,6 +75,15 @@ const fakeRunner = (run: FakeRun) => {
     run: (commandRequest) =>
       Effect.suspend(() => {
         const args = commandRequest.args ?? [];
+        if (args[0] === "login") {
+          expect(args).toEqual(["login", "status"]);
+          expect(commandRequest.stdin).toBeUndefined();
+          return Effect.succeed(run.login ?? {
+            stdout: "",
+            stderr: "Logged in using ChatGPT\n",
+            exitCode: 0,
+          });
+        }
         calls.push({
           request: commandRequest,
           cwdExisted: existsSync(commandRequest.workingDirectory ?? ""),
@@ -144,9 +154,25 @@ describe("Codex CLI review engine", () => {
     )).toBe(true);
     expect(JSON.parse(call.schema)).toEqual(reviewOutputJsonSchema);
 
-    // The environment is inherited untouched, so CODEX_API_KEY reaches codex
-    // without reviewstuff ever reading or copying it.
-    expect(call.request.environment).toBeUndefined();
+    expect(args).toContain('forced_login_method="chatgpt"');
+    expect(call.request.environment).toStrictEqual({
+      CODEX_API_KEY: undefined,
+      OPENAI_API_KEY: undefined,
+    });
+  });
+
+  test.each([
+    { stderr: "Logged in using an API key", exitCode: 0 },
+    { stderr: "Not logged in", exitCode: 1 },
+    { stderr: "Unknown login method", exitCode: 0 },
+    { stderr: "Logged in using ChatGPT", exitCode: 1 },
+  ])("stops before exec for login status %p", async (login) => {
+    const { effect, calls } = review({ login: { ...login, stdout: "" } });
+
+    expect(await effect.pipe(Effect.flip, Effect.runPromise)).toBeInstanceOf(
+      ReviewEngineAuthenticationError,
+    );
+    expect(calls).toHaveLength(0);
   });
 
   test("sends exactly the instructions and the previewed request on stdin", async () => {
@@ -201,6 +227,22 @@ describe("Codex CLI review engine", () => {
     expect(await effect.pipe(Effect.flip, Effect.runPromise)).toEqual(
       new ReviewEngineAuthenticationError({ provider: "codex-cli" }),
     );
+  });
+
+  test("reports the usage limit without retrying or echoing stderr", async () => {
+    const { effect, calls } = review({
+      result: {
+        stdout: "",
+        stderr: "You've hit your usage limit. private context",
+        exitCode: 1,
+      },
+    });
+    const error = await effect.pipe(Effect.flip, Effect.runPromise);
+
+    expect(error).toMatchObject({
+      message: "Codex reached its usage limit. Check your ChatGPT usage and retry when quota is available.",
+    });
+    expect(calls).toHaveLength(1);
   });
 
   test("keeps stderr out of the message of any other failure", async () => {

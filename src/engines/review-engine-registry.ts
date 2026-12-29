@@ -1,10 +1,7 @@
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import type { ReviewTransport } from "../domain/privacy";
 import * as CommandRunner from "../platform/command-runner";
 import * as ScratchDirectory from "../platform/scratch-directory";
@@ -13,13 +10,8 @@ import {
   make as makeCodexCliReviewEngine,
 } from "./codex-cli-review-engine";
 import {
-  make as makeOpenAIResponsesReviewEngine,
-  type OpenAIResponsesTransport,
-} from "./openai-responses-review-engine";
-import {
   make as makeFakeReviewEngine,
   ReviewEngine,
-  ReviewEngineAuthenticationError,
 } from "./review-engine";
 
 export interface ReviewEngineSelection {
@@ -29,10 +21,7 @@ export interface ReviewEngineSelection {
 }
 
 export interface ResolvedReviewEngine {
-  readonly acquire: Effect.Effect<
-    ReviewEngine["Service"],
-    ReviewEngineAuthenticationError
-  >;
+  readonly acquire: Effect.Effect<ReviewEngine["Service"]>;
   readonly engineId: string;
   readonly model: string;
   readonly provider: string;
@@ -40,7 +29,7 @@ export interface ResolvedReviewEngine {
 }
 
 interface ReviewEngineImplementation {
-  readonly defaultModel?: string;
+  readonly defaultModel: string;
   readonly engine: string;
   readonly provider: string;
   readonly transport: ReviewTransport;
@@ -52,7 +41,7 @@ interface ReviewEngineImplementation {
   readonly acquire: (
     options: ReviewEngineRegistryOptions,
     model: string,
-  ) => Effect.Effect<ReviewEngine["Service"], ReviewEngineAuthenticationError>;
+  ) => Effect.Effect<ReviewEngine["Service"]>;
 }
 
 export const reviewEngineImplementations: ReadonlyArray<
@@ -65,27 +54,6 @@ export const reviewEngineImplementations: ReadonlyArray<
     transport: "local",
     acceptsAnyModel: false,
     acquire: () => Effect.succeed(makeFakeReviewEngine),
-  },
-  {
-    engine: "openai",
-    provider: "openai",
-    transport: "cloud",
-    acceptsAnyModel: true,
-    acquire: (options) => {
-      const apiKey = options.openAIApiKey;
-
-      return apiKey === undefined ||
-          Redacted.value(apiKey).trim().length === 0
-        ? Effect.fail(
-          new ReviewEngineAuthenticationError({ provider: "openai" }),
-        )
-        : Effect.succeed(
-          makeOpenAIResponsesReviewEngine(
-            { apiKey: Redacted.value(apiKey) },
-            options.openAITransport,
-          ),
-        );
-    },
   },
   {
     engine: "codex-cli",
@@ -108,9 +76,7 @@ export const reviewEngineImplementations: ReadonlyArray<
 
 const supportedSelections = reviewEngineImplementations.map(
   ({ defaultModel, engine, provider }) =>
-    defaultModel === undefined
-      ? `engine=${engine}, provider=${provider}, model=<required>`
-      : `engine=${engine}, provider=${provider}, model=${defaultModel}`,
+    `engine=${engine}, provider=${provider}, model=${defaultModel}`,
 );
 
 export class ReviewSelectionUnsupportedError extends Data.TaggedError(
@@ -134,24 +100,18 @@ export class ReviewEngineNotConfiguredError extends Data.TaggedError(
 
 export type ReviewEngineRegistryError =
   | ReviewSelectionUnsupportedError
-  | ReviewEngineNotConfiguredError
-  | ReviewEngineAuthenticationError;
+  | ReviewEngineNotConfiguredError;
 
 export class ReviewEngineRegistry extends Context.Service<
   ReviewEngineRegistry,
   {
     readonly resolve: (
       selection: ReviewEngineSelection,
-    ) => Effect.Effect<
-      ResolvedReviewEngine,
-      ReviewSelectionUnsupportedError | ReviewEngineNotConfiguredError
-    >;
+    ) => Effect.Effect<ResolvedReviewEngine, ReviewEngineRegistryError>;
   }
 >()("reviewstuff/ReviewEngineRegistry") {}
 
 export interface ReviewEngineRegistryOptions {
-  readonly openAIApiKey?: Redacted.Redacted<string>;
-  readonly openAITransport?: OpenAIResponsesTransport;
   /** Services the codex-cli engine runs `codex exec` through. */
   readonly codexCli?: {
     readonly runner: CommandRunner.Service;
@@ -194,11 +154,10 @@ export const make = (
         const provider = selection.provider ?? implementation.provider;
         const model = selection.model ?? implementation.defaultModel;
         const providerMatches = provider === implementation.provider;
-        const modelMatches = implementation.acceptsAnyModel
-          ? model !== undefined
-          : model === implementation.defaultModel;
+        const modelMatches = implementation.acceptsAnyModel ||
+          model === implementation.defaultModel;
 
-        if (!providerMatches || !modelMatches || model === undefined) {
+        if (!providerMatches || !modelMatches) {
           return yield* unsupportedSelection(selection);
         }
 
@@ -217,15 +176,8 @@ const makeLive = Effect.gen(function* () {
     runner: yield* CommandRunner.CommandRunner,
     scratch: yield* ScratchDirectory.ScratchDirectory,
   };
-  const apiKey = yield* Config.Redacted("OPENAI_API_KEY").pipe(
-    Config.option,
-    Effect.orElseSucceed(() => Option.none()),
-  );
 
-  return make({
-    codexCli,
-    ...(Option.isSome(apiKey) && { openAIApiKey: apiKey.value }),
-  });
+  return make({ codexCli });
 });
 
 export const layer: Layer.Layer<

@@ -184,34 +184,22 @@ describe("reviewstuff binary", () => {
     expect(result.stderr).not.toContain("at runReview");
   });
 
-  test("missing OpenAI credentials fail with remediation instead of using fake", async () => {
+  test("rejects old API engine config even when a key is present", async () => {
     const cwd = await makeRepository();
-    const result = await runCliExpectingFailure(
-      [
-        "review",
-        "--engine",
-        "openai",
-        "--model",
-        "gpt-example",
-        "--privacy",
-        "cloud-allowed",
-      ],
-      {
-        cwd,
-        env: {
-          ...process.env,
-          OPENAI_API_KEY: "",
-        },
-      },
+    await Bun.write(
+      `${cwd}/.reviewstuff.yaml`,
+      "review:\n  engine: openai\n  model: gpt-example\n  privacy: cloud-allowed\n",
     );
+    const result = await runCliExpectingFailure(["review"], {
+      cwd,
+      env: { ...process.env, OPENAI_API_KEY: "test-key" },
+    });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(
-      "Review engine authentication failed for provider openai.",
-    );
-    expect(result.stderr).toContain("Set OPENAI_API_KEY");
-    expect(result.stderr).not.toContain("sk-");
+    expect(result.stderr).toContain("Unsupported review selection: engine=openai");
+    expect(result.stderr).toContain("engine=codex-cli");
+    expect(result.stderr).not.toContain("test-key");
   });
 
   test("unsupported engine selection fails instead of running the fake reviewer", async () => {
@@ -322,8 +310,8 @@ describe("reviewstuff binary", () => {
     await Bun.write(`${cwd}/changed.ts`, "export const changed = true;\n");
 
     const result = await runCliExpectingFailure(
-      ["review", "--engine", "openai", "--model", "gpt-example"],
-      { cwd, env: { ...process.env, OPENAI_API_KEY: "test-key" } },
+      ["review", "--engine", "codex-cli", "--model", "gpt-example"],
+      { cwd },
     );
 
     expect(result.exitCode).toBe(2);
@@ -576,11 +564,11 @@ describe("request preview", () => {
     expect(result.stderr).toContain("Unsupported review selection");
   });
 
-  test("--dry-run-request previews OpenAI without credentials or cloud authorization", async () => {
+  test("--dry-run-request previews Codex without credentials or cloud authorization", async () => {
     const repository = await makeRepository();
     await Bun.write(
-      `${repository}/preview-openai.ts`,
-      "export const previewOpenAI = true;\n",
+      `${repository}/preview-codex.ts`,
+      "export const previewCodex = true;\n",
     );
 
     const result = await runCliProcess(
@@ -588,18 +576,12 @@ describe("request preview", () => {
         "review",
         "--dry-run-request",
         "--engine",
-        "openai",
+        "codex-cli",
         "--model",
         "gpt-example",
         "--json",
       ],
-      {
-        cwd: repository,
-        env: {
-          ...process.env,
-          OPENAI_API_KEY: "",
-        },
-      },
+      { cwd: repository },
     );
     const request = JSON.parse(result.stdout) as {
       options: { model: string };
@@ -1021,13 +1003,22 @@ describe("codex-cli engine", () => {
    * prompt on stdin, records its argv, and writes the final message to the
    * file named by `--output-last-message`.
    */
-  const installFakeCodex = async (finalMessage: string): Promise<string> => {
+  const installFakeCodex = async (
+    finalMessage: string,
+    login = "Logged in using ChatGPT",
+  ): Promise<string> => {
     const bin = await makeTemporaryDirectory("reviewstuff-fake-codex-");
     await Bun.write(`${bin}/message.json`, finalMessage);
+    await Bun.write(`${bin}/login.txt`, login);
     await Bun.write(
       `${bin}/codex`,
       [
         "#!/bin/sh",
+        'if [ "${CODEX_API_KEY+x}${OPENAI_API_KEY+x}" != "" ]; then exit 42; fi',
+        'if [ "$1 $2" = "login status" ]; then',
+        `  cat "${bin}/login.txt" >&2`,
+        "  exit 0",
+        "fi",
         `printf '%s\\n' "$@" > "${bin}/argv.txt"`,
         `cat > "${bin}/stdin.txt"`,
         'out=""',
@@ -1046,6 +1037,23 @@ describe("codex-cli engine", () => {
   const withPath = (bin: string) => ({
     ...process.env,
     PATH: `${bin}:${process.env.PATH ?? ""}`,
+    CODEX_API_KEY: "ignored-codex-key",
+    OPENAI_API_KEY: "ignored-openai-key",
+  });
+
+  test("a saved API login stops before sending the diff to codex exec", async () => {
+    const cwd = await makeRepository();
+    await Bun.write(`${cwd}/cart.ts`, "export const total = 0;\n");
+    const bin = await installFakeCodex("", "Logged in using an API key: test-secret");
+    const result = await runCliProcess(
+      ["review", "--engine", "codex-cli", "--privacy", "cloud-allowed"],
+      { cwd, env: withPath(bin) },
+    );
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("codex login");
+    expect(result.stderr).not.toContain("test-secret");
+    expect(await Bun.file(`${bin}/stdin.txt`).exists()).toBe(false);
   });
 
   test("reviews through codex exec and anchors the quoted code", async () => {
@@ -1083,6 +1091,7 @@ describe("codex-cli engine", () => {
     ]);
     const argv = await Bun.file(`${bin}/argv.txt`).text();
     expect(argv).toContain("--disable\nshell_tool\n");
+    expect(argv).toContain('-c\nforced_login_method="chatgpt"\n');
     expect(argv).not.toContain("item.price");
     expect(await Bun.file(`${bin}/stdin.txt`).text()).toContain("total += item.price;");
   });

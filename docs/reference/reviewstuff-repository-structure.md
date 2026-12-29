@@ -8,7 +8,7 @@ The source tree separates CLI concerns, application flow, domain rules, semantic
 | `use-cases/` | Application workflows and orchestration through semantic service interfaces | `domain/`, semantic service interfaces in `git/`, `engines/`, `config/`, and pure policy in `review/`; never `platform/` or `output/` |
 | `domain/` | Stable domain models, versioned schemas, and invariants shared across application capabilities | `shared/` only; no platform services or side effects |
 | `git/` | `GitService` contract and its canonical Git-backed implementation | `domain/`, `platform/`, `shared/`; the public service contract must not expose platform types |
-| `engines/` | `ReviewEngine` contract plus provider-specific implementations such as `openai-responses-review-engine.ts` | `review/`, `domain/`, `platform/`, `config/`, `shared/`; providers receive normalized requests and never read the repository |
+| `engines/` | `ReviewEngine` contract plus provider-specific implementations such as `codex-cli-review-engine.ts` | `review/`, `domain/`, `platform/`, `config/`, `shared/`; providers receive normalized requests and never read the repository |
 | `review/` | Review-specific pure policy, prompt construction, and request normalization introduced when first needed | `domain/`, `shared/`; no application flow or IO |
 | `platform/` | Low-level Effect services and controlled wrappers for process, filesystem, and time side effects when application-level policy is required | `shared/` and runtime-agnostic Effect 4 platform modules |
 | `output/` | Output models, formatting, and renderers shared by CLI entry points | `domain/`, `shared/` |
@@ -24,7 +24,7 @@ New side-effecting capabilities, such as the cross-round state planned for the l
 Organize files by capability rather than by framework role. Do not create generic `Services/`, `Layers/`, or `live.ts` paths.
 
 - When a service has one canonical production implementation, keep its tag, public types, constructor, and production layer in one capability-named module, such as `platform/command-runner.ts` or `git/git-service.ts`.
-- When a service has multiple real production implementations, keep the shared contract in one module and give every implementation a concrete name, such as `engines/review-engine.ts` and `engines/openai-responses-review-engine.ts`.
+- When a service has multiple real production implementations, keep the shared contract in one module and give every implementation a concrete name, such as `engines/review-engine.ts` and `engines/codex-cli-review-engine.ts`.
 - A test fake does not by itself justify a production adapter hierarchy. Keep test-only layers beside their tests unless they are reusable test infrastructure.
 - Reserve `Live` for a composed production dependency graph such as `AppLive`. A module-level layer should normally be exported as `layer`, for example `CommandRunner.layer` when imported as a namespace.
 

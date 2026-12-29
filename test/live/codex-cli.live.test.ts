@@ -3,10 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/**
- * Opt-in smoke against the real Codex CLI. It uses whatever `codex` is signed
- * in with: a ChatGPT plan after `codex login`, or CODEX_API_KEY.
- */
+/** Opt-in smoke test using the local Codex ChatGPT login. */
 const liveSmokeEnabled = Bun.env.REVIEWSTUFF_LIVE_CODEX === "1";
 
 const run = async (
@@ -66,7 +63,7 @@ test.skipIf(!liveSmokeEnabled)(
         privacy: { transport: string };
         findings: ReadonlyArray<{ file: string; startLine: number }>;
       };
-      expect(report.schemaVersion).toBe(8);
+      expect(report.schemaVersion).toBe(9);
       expect(report.privacy.transport).toBe("cloud");
       // Lines come from anchoring, so every reported finding points into the file.
       for (const finding of report.findings) {

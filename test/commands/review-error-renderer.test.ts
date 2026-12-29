@@ -63,20 +63,20 @@ describe("renderReviewError", () => {
         model: "gpt-example",
         supportedSelections: [
           "engine=fake, provider=fake, model=fake-reviewer-v1",
-          "engine=openai, provider=openai, model=<required>",
+          "engine=codex-cli, provider=openai, model=default",
         ],
       }),
-      "Unsupported review selection: engine=openai, provider=openai, model=gpt-example. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=openai, provider=openai, model=<required>.",
+      "Unsupported review selection: engine=openai, provider=openai, model=gpt-example. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=codex-cli, provider=openai, model=default.",
     ],
     [
       new ReviewSelectionUnsupportedError({
         engine: "openai",
         supportedSelections: [
           "engine=fake, provider=fake, model=fake-reviewer-v1",
-          "engine=openai, provider=openai, model=<required>",
+          "engine=codex-cli, provider=openai, model=default",
         ],
       }),
-      "Unsupported review selection: engine=openai, provider=<not set>, model=<not set>. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=openai, provider=openai, model=<required>.",
+      "Unsupported review selection: engine=openai, provider=<not set>, model=<not set>. This build supports engine=fake, provider=fake, model=fake-reviewer-v1; engine=codex-cli, provider=openai, model=default.",
     ],
     [
       new ReviewCloudPrivacyError({
@@ -124,10 +124,10 @@ describe("renderReviewError", () => {
     ).toBe("Review engine failed: Invalid response\\u000afrom engine.");
     expect(
       renderReviewError(
-        new ReviewEngineAuthenticationError({ provider: "openai" }),
+        new ReviewEngineAuthenticationError({ provider: "codex-cli" }),
       ),
     ).toBe(
-      "Review engine authentication failed for provider openai. Set OPENAI_API_KEY to a valid API key and try again.",
+      "Codex requires a ChatGPT login for review. Run `codex login` and choose Sign in with ChatGPT.",
     );
   });
 

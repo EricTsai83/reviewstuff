@@ -13,10 +13,7 @@ const ReviewOutputSchema = Schema.Struct({
 
 const reviewOutput = OpenAiStructuredOutput.toCodecOpenAI(ReviewOutputSchema);
 
-/**
- * The strict JSON Schema every engine asks the model to follow. OpenAI
- * structured output and `codex exec --output-schema` accept the same shape.
- */
+/** The strict JSON Schema passed to `codex exec --output-schema`. */
 export const reviewOutputJsonSchema = reviewOutput.jsonSchema;
 
 const decodeReviewOutput = Schema.decodeUnknownEffect(reviewOutput.codec, {

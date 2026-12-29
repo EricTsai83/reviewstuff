@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import {
   ConfigService,
   resolveReviewConfig,
@@ -163,7 +162,6 @@ test("runReview rejects unsupported selections before Git work", async () => {
       engine: "unsupported",
       supportedSelections: [
         "engine=fake, provider=fake, model=fake-reviewer-v1",
-        "engine=openai, provider=openai, model=<required>",
         "engine=codex-cli, provider=openai, model=default",
       ],
     }),
@@ -267,76 +265,8 @@ test("cloud-allowed invokes a cloud transport and records the decision", async (
   });
 });
 
-test("runReview selects OpenAI through the registry and uses a fake transport", async () => {
-  let outboundBody: string | undefined;
-  const git = makeGit({
-    readDiff: () =>
-      Effect.succeed({
-        files: [
-          gitTextFile(
-            "src/example.ts",
-            "working-tree",
-            "@@ -0,0 +1 @@\n+void saveResult();\n",
-          ),
-        ],
-      }),
-  });
-  const registry = Layer.succeed(
-    ReviewEngineRegistry,
-    makeReviewEngineRegistry({
-      openAIApiKey: Redacted.make("test-api-key"),
-      openAITransport: async (request) => {
-        outboundBody = request.body;
-
-        return {
-          status: 200,
-          body: await Bun.file(
-            `${import.meta.dir}/../fixtures/openai-responses/completed.json`,
-          ).text(),
-        };
-      },
-    }),
-  );
-
-  const report = await runReview({
-    scope: { kind: "uncommitted" },
-    configOverrides: {
-      engine: "openai",
-      model: "gpt-example",
-      privacy: "cloud-allowed",
-    },
-  }).pipe(
-    Effect.provide(Layer.mergeAll(git, config, registry)),
-    Effect.runPromise,
-  );
-
-  expect(JSON.parse(outboundBody ?? "{}")).toMatchObject({
-    model: "gpt-example",
-    store: false,
-  });
-  expect(report.privacy).toEqual({
-    mode: "cloud-allowed",
-    transport: "cloud",
-    decision: "allowed",
-  });
-  // The line comes from locating the quoted code in the diff.
-  expect(report.findings).toMatchObject([
-    { id: "f1", file: "src/example.ts", startLine: 1, endLine: 1 },
-  ]);
-});
-
-test("real registry refuses local-only OpenAI before credential or transport work", async () => {
-  let transportCalls = 0;
-  const registry = Layer.succeed(
-    ReviewEngineRegistry,
-    makeReviewEngineRegistry({
-      openAIApiKey: Redacted.make("test-api-key"),
-      openAITransport: async () => {
-        transportCalls += 1;
-        return { status: 200, body: "" };
-      },
-    }),
-  );
+test("real registry refuses local-only Codex before engine acquisition", async () => {
+  const registry = Layer.succeed(ReviewEngineRegistry, makeReviewEngineRegistry());
   const git = makeGit({
     readDiff: () => Effect.die("privacy must fail before Git"),
   });
@@ -344,7 +274,7 @@ test("real registry refuses local-only OpenAI before credential or transport wor
   const error = await runReview({
     scope: { kind: "uncommitted" },
     configOverrides: {
-      engine: "openai",
+      engine: "codex-cli",
       model: "gpt-example",
     },
   }).pipe(
@@ -359,10 +289,9 @@ test("real registry refuses local-only OpenAI before credential or transport wor
       transport: "cloud",
     }),
   );
-  expect(transportCalls).toBe(0);
 });
 
-test("preview resolves an OpenAI request without credentials or cloud authorization", async () => {
+test("preview resolves a Codex request without credentials or cloud authorization", async () => {
   const git = makeGit({
     readDiff: () =>
       Effect.succeed({
@@ -383,7 +312,7 @@ test("preview resolves an OpenAI request without credentials or cloud authorizat
   const request = await previewReviewRequest({
     scope: { kind: "uncommitted" },
     configOverrides: {
-      engine: "openai",
+      engine: "codex-cli",
       model: "gpt-example",
     },
   }).pipe(

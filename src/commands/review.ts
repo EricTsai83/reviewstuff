@@ -53,7 +53,10 @@ const optionalNonEmptyFlag = (name: string, description: string) =>
     Flag.optional,
     Flag.withDescription(description),
   );
-const engineFlag = optionalNonEmptyFlag("engine", "Override the review engine.");
+const engineFlag = optionalNonEmptyFlag(
+  "engine",
+  "Use codex-cli with a local ChatGPT login (codex login). The fake engine is for tests only.",
+);
 const providerFlag = optionalNonEmptyFlag(
   "provider",
   "Override the review provider.",

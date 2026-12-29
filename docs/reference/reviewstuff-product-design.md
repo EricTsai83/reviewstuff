@@ -571,7 +571,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 - git 層、scope 收集、diff parser
 - config 載入與優先順序
 - privacy 決策、redaction、`--dry-run-request`
-- engine 抽象與 OpenAI engine
+- engine 抽象與 Codex CLI engine
 - coverage 概念（每個跳過都有理由）
 
 ### 6.2 重做
@@ -599,7 +599,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 | Milestone | 內容 | 完成時可觀察的狀態 |
 |---|---|---|
-| **M1 本機迴圈** | 單檔過大只跳過該檔；exit code 契約（§5.6「Gate 政策」）與 `--fail-on`；report 外層與 finding 契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`、finding 的 `fingerprint`、`snippet`、`status`），行號由 snippet 算出；Codex CLI engine（本機用訂閱、CI 用 API key，只當模型用）；`--base` 從 merge-base review 到工作樹；跨輪狀態（以 branch 為鍵、所有 worktree 共用）、輪數上限、沒有新變更時沿用結果；`dismiss`；隨 reviewstuff 發佈的迴圈 skill 與 `AGENTS.md` 段落 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；只靠 exit code 與 JSON 分支；輪數有上限；換 agent 或 worktree 接得上 |
+| **M1 本機迴圈** | 單檔過大只跳過該檔；exit code 契約（§5.6「Gate 政策」）與 `--fail-on`；report 外層與 finding 契約一次定義完整（`verdict`、`tier`、`final`、`round`、`roundLimitReached`、`counts` 含 `dismissed`、finding 的 `fingerprint`、`snippet`、`status`），行號由 snippet 算出；Codex CLI engine（只使用本機 ChatGPT 登入）；`--base` 從 merge-base review 到工作樹；跨輪狀態（以 branch 為鍵、所有 worktree 共用）、輪數上限、沒有新變更時沿用結果；`dismiss`；隨 reviewstuff 發佈的迴圈 skill 與 `AGENTS.md` 段落 | 在本機用 Codex 訂閱，coding agent 依 skill 跑「寫 → review → 修」的迴圈；只靠 exit code 與 JSON 分支；輪數有上限；換 agent 或 worktree 接得上 |
 | **M2 Eval 地基** | 內部 eval harness（之後開放的 `reviewstuff eval` 共用同一套）、`--from-fix` 建 case、bad/guard 種子 case、baseline 比較 | 能對現行 reviewer 量出 recall、guard FP、耗時，並存下第一份 baseline |
 | **M3 Review 核心 v2** | rubric、規則載入（REVIEW.md/AGENTS.md，從舊側讀）、整檔分組＋平行、確定性 context＋意圖、第二輪起只送新 diff | eval 數字相對 M2 的 baseline 有改善 |
 | **M4 驗證與分級** | Verify 階段（意圖保留條件、`dropped`）、Important/Nit/Pre-existing、Important 需證據、去重、nit 上限、`quick` 檔位 | guard FP 下降，recall 不退步 |
@@ -613,9 +613,7 @@ CLI 本身要讓 agent 好用（pstack guide「build the lever」列的特質）
 
 - **本機迴圈（M1）最先。** 介面契約先於品質（§0 第 5 點），而且只有迴圈真的跑起來，之後的每一步才能用真實的 AI 工廠流程
   dogfood。M1 只做最小的收斂（輪數、fingerprint、沿用結果、`dismiss`）；「只送新 diff」依賴 M3 的整檔分組，留到 M3。
-- **Codex CLI engine 放在 M1。** 迴圈每輪都要呼叫模型，用訂閱才能在本機一直跑；同一個 engine 在 CI 改用 API key，
-  review 流程不變。它只當模型用：diff 由 reviewstuff 組好送進去，coverage 仍由 reviewstuff 掌握。Claude 訂閱的同類
-  engine 不做：Anthropic 自 2026 年 2 月起禁止在第三方工具使用訂閱 OAuth，Claude 走 M5 的 API engine。
+- **本機迴圈（M1）沿用 Codex CLI 的 ChatGPT 登入。** reviewstuff 整理 diff、控管審查範圍，在確認登入方式與雲端傳送許可後才把內容送給 Codex。無法使用訂閱時就停止，不會切換到 API 金鑰。
 - **Eval 地基（M2）緊接在後。** 沒有 eval 就無法判斷 M3 之後的任何改動是否有效；它也用 M1 的 Codex engine 跑，不必等本地模型。
 - 理解（M7）依賴 M3 的意圖、context 與 snippet 比對；它的確定性部分不依賴模型品質，可以和 M3 同時開始。
 
